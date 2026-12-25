@@ -1,0 +1,33 @@
+{
+  // O site das suas propostas, na SUA conta da Cloudflare. Opcional: sem ele o app funciona inteiro
+  // no computador, só não põe proposta no ar.
+  //
+  // Copie para wrangler.jsonc (o git ignora) e troque tudo que está entre <>.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "<nome-do-seu-worker>",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-09-01",
+
+  // Fontes e imagens da página. Dado de cliente não mora aqui, e sim no KV.
+  "assets": { "directory": "./site" },
+
+  // Cada proposta é uma chave, com expiração na validade.
+  //   npx wrangler kv namespace create PROPOSTAS
+  "kv_namespaces": [{ "binding": "PROPOSTAS", "id": "<id-do-kv>" }],
+
+  // Só para dois computadores com a mesma base (veja o GUIA-DA-IA.md). Sem isso, apague a linha
+  // r2_buckets. A d1_databases sozinha já serve para frear envios repetidos.
+  //   npx wrangler d1 create design-dados
+  //   npx wrangler d1 execute design-dados --remote --file worker/esquema/001-registros.sql
+  //   npx wrangler r2 bucket create design-arquivos
+  "d1_databases": [{ "binding": "DADOS", "database_name": "design-dados", "database_id": "<id-do-d1>" }],
+  "r2_buckets": [{ "binding": "ARQUIVOS", "bucket_name": "design-arquivos" }],
+
+  // Precisa ficar false: a página copia uma função para o navegador com toString(), e o __name que o
+  // empacotador insere não existe lá. O botão de aceite deixaria de funcionar.
+  "keep_names": false,
+
+  // Domínio próprio (opcional). Sem ele, use o endereço workers.dev no urlBase da marca.
+  // "routes": [{ "pattern": "propostas.<seu-dominio>", "custom_domain": true }],
+  "workers_dev": true
+}

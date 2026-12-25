@@ -1,0 +1,35 @@
+{
+  "name": "design-local-first",
+  "productName": "App de Design",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Propostas, clientes, briefings e projetos de quem trabalha com design. Local-first: os dados ficam no seu computador.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test --require ./test/apoio/preparar.js",
+    "entregar": "npm test && npm run empacotar",
+    "cli": "node src/cli/index.js",
+    "dev": "electron .",
+    "prepare": "node scripts/instalar-hooks.js",
+    "empacotar": "node scripts/empacotar.js",
+    "empacotar:windows": "node scripts/empacotar-windows.js",
+    "publicar:versao": "node scripts/empacotar-windows.js --so-publicar",
+    "wrangler:instalar": "node scripts/instalar-wrangler.js",
+    "teste:tela": "node scripts/teste-tela.js"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "devDependencies": {
+    "electron": "^44.13.3",
+    "wrangler": "^4.132.0"
+  },
+  "main": "src/ui/main.js",
+  "author": "Ângelo Gabriel Designer",
+  "overrides": {
+    "@electron/get": {
+      "undici": "^7.30.1"
+    }
+  }
+}

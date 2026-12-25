@@ -1,0 +1,36 @@
+{
+  "nome": "Estúdio Exemplo",
+  "primeiroNome": "Alex",
+  "profissao": "designer",
+  "cidade": "Cidade Exemplo/UF",
+  "instagram": "@estudioexemplo",
+  "instagramUrl": "https://www.instagram.com/estudioexemplo/",
+  "redes": [
+    { "rede": "instagram", "url": "https://www.instagram.com/estudioexemplo/" },
+    { "rede": "behance", "url": "https://www.behance.net/estudioexemplo" },
+    { "rede": "site", "url": "https://estudio.example", "oculta": true },
+    { "rede": "whatsapp" }
+  ],
+  "whatsapp": "",
+  "foto": "",
+  "assinatura": "",
+  "contrato": { "nome": "", "documento": "", "endereco": "", "foro": "Cidade Exemplo/UF" },
+  "pix": { "chave": "", "tipo": "E-mail", "nome": "", "cidade": "" },
+  "urlBase": "",
+  "quemSou": [
+    "Primeiro parágrafo sobre você. Use **dois asteriscos** para destacar.",
+    "Segundo parágrafo: o que você faz e para quem."
+  ],
+  "fechoQuemSou": "Vamos conversar sobre a sua marca?",
+  "pagamento": {
+    "meios": ["Transferência Pix", "Boleto bancário"],
+    "formato": "O pagamento é feito 50% antes do início do projeto e 50% após a entrega do mesmo.",
+    "sinal": "O projeto só terá início com algum **sinal de pagamento**.",
+    "prioridade": "",
+    "condicoesDoContrato": "",
+    "notaPreco": ["50% antes e 50% depois"]
+  },
+  "recursos": { "geradorDeArtes": false },
+  "espacos": {},
+  "contasBloqueadas": []
+}

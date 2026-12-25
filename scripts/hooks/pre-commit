@@ -1,0 +1,10 @@
+#!/bin/sh
+# Rede de segurança do .gitignore: dado de cliente e a sua marca não entram no git.
+# Histórico de git não se apaga; por isso duas camadas, e não uma.
+# ACMR: arquivo renomeado também é conferido; quotePath=false: nome com acento sai legível.
+proibidos=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)(base\.json|marca\.local\.json|Proposta-[^/]*\.html|google[^/]*\.json|client_secret[^/]*\.json|credentials[^/]*\.json|token[^/]*\.json)$|^site/(aprovacao|apresentacao|img/portfolio)/|^site/img/(foto|assinatura)|\.(csv|pdf|pem|key|p12|pfx)$|(^|/)\.(env|dev\.vars)(\.[^/]*)?$|^(dados|backups)/|^wrangler\.(jsonc|toml)$')
+if [ -n "$proibidos" ]; then
+  echo "✗ commit barrado: isto parece dado seu ou de cliente, e dado não entra no git:"
+  echo "$proibidos" | sed 's/^/  /'
+  exit 1
+fi

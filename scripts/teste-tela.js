@@ -1,0 +1,466 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * O teste da TELA: abre o app de verdade e usa os botões.
+ *
+ *   npm run teste:tela
+ *
+ * Fica fora do `npm test` de propósito: abre o Electron, leva perto de um minuto e depende de
+ * janela. O `npm test` continua sendo o de sempre, rápido e sem interface.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+
+const RAIZ = path.join(__dirname, '..');
+const CLI = path.join(RAIZ, 'src', 'cli', 'index.js');
+const HOJE = '2026-09-17';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'design-tela-'));
+const ambiente = { ...process.env, DESIGN_DIR_DADOS: dir, DESIGN_MARCA: path.join(RAIZ, 'test', 'apoio', 'marca-de-teste.json'), DESIGN_HOJE: HOJE, DESIGN_MOSTRAR_ATUALIZACAO: '1', DESIGN_SEM_JANELA: process.env.DESIGN_COM_JANELA ? '' : '1' };
+const cli = (...args) => execFileSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env: ambiente });
+
+/** O que a janela vai encontrar pronto: um modelo, um cliente antigo e uma proposta no ar. */
+function semear() {
+  cli('modelo', 'salvar', 'Identidade', '--servico', 'logo', '--servico', 'completa', '--obs', 'Inclui 2 rodadas de ajuste.', '--extra', 'Cartão de visita|150');
+  cli('cliente', 'novo', '--nome', 'Cliente Antigo', '--empresa', 'Antiga', '--contato', '+55 74 99999-0001');
+  // Um toque da régua marcado para hoje (itens 2 e 3 do plano): a tela tem que oferecer
+  // "Feito" ao lado da mensagem, e baixá-lo tem que tirar a linha da lista.
+  cli('toque', 'novo', '--cliente', 'c1', '--tipo', 'reativar', '--data', HOJE);
+  cli('cliente', 'marca', 'nova', 'c1', 'Segunda Marca');
+  cli('contrato', 'novo', '--cliente', 'c1', '--marca', 'm2', '--servico', 'Social media', '--valor', '900', '--entregas', '12', '--dia', '5', '--inicio', '2026-08-01', '--meses', '6');
+  cli('contrato', 'entrega', 'ct1', 'Post de teste', '--em', HOJE);
+  cli('proposta', 'nova', '--cliente', 'Cliente Com Link', '--servico', 'completa');
+  const arquivo = path.join(dir, 'base.json');
+  const base = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+  const p = base.propostas[0];
+  // Publicada e com aceite recebido, sem passar pela Cloudflare.
+  p.publicacao = { slug: 'abcdefabcdef', url: 'https://propostas.estudio.example/p/abcdefabcdef', publicadaEm: `${HOJE}T12:00`, expiraEm: p.validaAte, retiradaEm: null };
+  p.acompanhamento = { visitas: { total: 3, celular: 2, primeira: `${HOJE}T13:00:00Z`, ultima: `${HOJE}T14:00:00Z` }, aceites: [{ em: `${HOJE}T14:30:00Z`, opcao: 'Identidade Completa', adicionais: [], pedidos: [], unico: 750, mensal: 0 }], sincronizadoEm: `${HOJE}T15:00` };
+  fs.writeFileSync(arquivo, JSON.stringify(base));
+}
+
+/**
+ * O roteiro que roda DENTRO da janela. Cada passo diz o que esperava e o que achou; o que
+ * falhar volta na lista. Sem framework: é a mesma ideia do `node --test`, com os botões.
+ */
+const ROTEIRO = `(async () => {
+  const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+  /**
+   * Espera o elemento aparecer, em vez de chutar um tempo.
+   *
+   * A tela busca dados pela ponte, e quanto mais o app cresce mais demora — um \`esperar(660)\`
+   * que bastava ontem falha hoje por meio segundo (19/09/2026). Isto aguarda o que a próxima
+   * conferência precisa, com teto de 8 segundos.
+   */
+  const ate = async (seletor, limite = 8000) => {
+    const fim = Date.now() + limite;
+    while (Date.now() < fim) {
+      if (document.querySelector(seletor)) return true;
+      await esperar(250);
+    }
+    return false;
+  };
+  const falhas = [];
+  window.__ultimo = 'inicio';
+  const conferir = (nome_, ...resto_) => { window.__ultimo = nome_; return conferirOriginal(nome_, ...resto_); };
+  const conferirOriginal = (nome, achado, esperado) => {
+    const ok = typeof esperado === 'function' ? esperado(achado) : achado === esperado;
+    if (!ok) falhas.push(nome + ': esperava ' + (typeof esperado === 'function' ? '(regra)' : JSON.stringify(esperado)) + ', achei ' + JSON.stringify(achado));
+  };
+  const texto = (sel) => (document.querySelector(sel) || {}).textContent || '';
+  const botao = (raiz, t) => [...raiz.querySelectorAll('button')].find((b) => b.textContent.includes(t));
+  const avisos = () => [...document.querySelectorAll('.aviso')].map((a) => a.textContent).join(' || ');
+  const gaveta = () => document.getElementById('gaveta');
+  let responder = () => true;
+  new MutationObserver(() => {
+    const caixa = document.querySelector('.confirmar-caixa');
+    if (!caixa || caixa.dataset.respondida) return;
+    caixa.dataset.respondida = '1';
+    const sim = responder(caixa.querySelector('p').textContent);
+    setTimeout(() => caixa.querySelector(sim ? '.botao.chamar' : '.botao.secundario').click(), 50);
+  }).observe(document.body, { childList: true, subtree: true });
+
+  // ── Início: números, pendência do aceite e a mensagem pronta
+  await esperar(495);
+  conferir('título do início', texto('.cabeca h1'), (t) => /Alex/.test(t));
+  conferir('selo na mesa', texto('.selo strong'), (t) => t.includes('R$'));
+  // Quatro: o aceite, o toque marcado à mão e as duas mensalidades vencidas do contrato.
+  conferir('quatro pendências', document.querySelectorAll('.pendencia').length, 4);
+  conferir('pendência é o aceite', texto('.pendencia'), (t) => t.includes('aceite recebido'));
+  conferir('follow-up do aceite', texto('.pendencia'), (t) => t.includes('Copiar mensagem'));
+
+  // ── A régua de toques: o toque de hoje vira linha com "Feito", e baixá-lo some com ela
+  // O Cliente Antigo tem três linhas (reativar + duas mensalidades): pega a da régua.
+  const linhaToque = [...document.querySelectorAll('.pendencia')].find((x) => x.textContent.includes('reativar'));
+  conferir('toque marcado virou linha', Boolean(linhaToque), true);
+  conferir('toque traz a mensagem pronta', linhaToque ? linhaToque.textContent : '', (t) => t.includes('Copiar mensagem'));
+  botao(linhaToque, 'Feito').click();
+  await esperar(825);
+  conferir('toque baixado sai da lista', document.querySelectorAll('.pendencia').length, 3);
+  conferir('aviso do toque', avisos(), (t) => /Toque baixado/.test(t));
+
+  // ── Nova proposta a partir do modelo, com o WhatsApp conferido
+  botao(document.querySelector('.acoes-cabeca'), 'Nova proposta').click();
+  await esperar(495);
+  let g = gaveta();
+  g.querySelector('input[list="lista-clientes"]').value = 'Cliente Novo';
+  const modelo = g.querySelector('select');
+  modelo.value = 'identidade';
+  modelo.dispatchEvent(new Event('change'));
+  await esperar(250);
+  conferir('modelo trouxe a observação', g.querySelector('textarea[placeholder^="Observação que aparece"]').value, 'Inclui 2 rodadas de ajuste.');
+  conferir('modelo trouxe o adicional', g.querySelectorAll('.extra').length, 1);
+  conferir('modelo marcou os serviços', [...g.querySelectorAll('.escolhas input:checked')].length, (n) => n >= 2);
+
+  const zap = g.querySelector('input[type=tel]');
+  zap.value = '+55 (11) 9000-000';
+  botao(g, 'Gerar proposta').click();
+  await esperar(660);
+  conferir('WhatsApp incompleto é recusado', avisos(), (t) => t.includes('WhatsApp incompleto'));
+  zap.value = '+55 +55 (11) 90000-0000';
+  botao(g, 'Gerar proposta').click();
+  await esperar(1375);
+  conferir('gaveta da proposta nova', texto('#gaveta h2'), 'Cliente Novo');
+  conferir('sem preço provisório', texto('#gaveta'), (t) => t.includes('Publicar e pegar o link'));
+
+  // ── Fechar por fora e gerar o contrato
+  botao(gaveta(), 'Fechou por fora').click();
+  await esperar(1100);
+  conferir('aprovou', avisos(), (t) => t.includes('aprovada'));
+  conferir('contrato aparece', [...gaveta().querySelectorAll('h3')].map((h) => h.textContent).join('|'), (t) => t.includes('Contrato'));
+
+  document.querySelector('.fundo-gaveta').click();
+  await esperar(250);
+  document.querySelector('nav [data-tela="propostas"]') && document.querySelector('nav [data-tela="propostas"]').click();
+  await esperar(495);
+  botao(document.querySelector('.acoes-cabeca'), 'Nova proposta').click();
+  await esperar(495);
+  g = gaveta();
+  conferir('Completa é o padrão', g.querySelector('input[value="completa"]').checked, true);
+  g.querySelector('input[value="direta"]').click();
+  await esperar(100);
+  conferir('Direta esconde os serviços da tabela', [...g.querySelectorAll('.bloco-form')].filter((b) => !b.hidden).map((b) => b.querySelector('h3').textContent).join('|'), (t) => t.includes('Proposta direta') && !t.includes('Serviços') && !t.includes('Portfólio'));
+  g.querySelector('input[list="lista-clientes"]').value = 'Cliente Direto';
+  const preencher = (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); };
+  botao(g, 'Mais um item').click();
+  const linhas = g.querySelectorAll('.item-direta');
+  preencher(linhas[0].querySelectorAll('input')[0], 'Logo');
+  preencher(linhas[0].querySelectorAll('input')[1], '700');
+  preencher(linhas[1].querySelectorAll('input')[0], 'Manual');
+  preencher(linhas[1].querySelectorAll('input')[1], '300');
+  preencher(g.querySelector('input[placeholder="vazio = a soma, sem desconto"]'), '900');
+  conferir('a conta da Direta na gaveta', texto('#gaveta'), (t) => /economia de R\\$\\s100,00/.test(t));
+  botao(g, 'Gerar proposta').click();
+  await esperar(1375);
+  conferir('Direta gerada', texto('#gaveta h2'), 'Cliente Direto');
+  document.querySelector('.fundo-gaveta').click();
+  await esperar(250);
+
+  // ── Clientes: quem fechou virou Cliente, e registrar contato conta
+  document.querySelector('nav [data-tela="clientes"]').click();
+  await esperar(660);
+  const colunas = [...document.querySelectorAll('.coluna')].map((c) => c.dataset.etapa + ':' + c.querySelectorAll('.ficha-cliente').length).join(' ');
+  conferir('quem fechou está na coluna Cliente', colunas, (t) => t.includes('cliente:1'));
+  document.querySelector('.coluna[data-etapa="novo"] .ficha-cliente').click();
+  await esperar(550);
+  botao(gaveta(), 'Registrar contato').click();
+  await esperar(825);
+  const textoSolto = () => {
+    const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const achados = [];
+    let n;
+    while ((n = it.nextNode())) if (/^\s*(null|undefined|NaN)\s*$/.test(n.textContent)) achados.push(n.parentElement.className || n.parentElement.tagName);
+    return achados.join(', ');
+  };
+  conferir('nada de "null" escrito na tela', textoSolto(), '');
+  // O h3 pode faltar numa seção nova: procurar sem tropeçar é o que mantém o teste útil.
+  const secaoPorTitulo = (nome) => [...gaveta().querySelectorAll('.secao-gaveta')].find((x) => (x.querySelector('h3') || {}).textContent === nome);
+  const secaoHistorico = secaoPorTitulo('Histórico');
+  conferir('contato no histórico', secaoHistorico.querySelectorAll('.historico li').length, 1);
+  const secaoMarcas = secaoPorTitulo('Marcas');
+  conferir('as duas marcas do cliente', secaoMarcas.querySelectorAll('.historico li').length, 2);
+  document.querySelector('.fundo-gaveta').click();
+
+
+  // ── Apresentações (item 13): o deck nasce do briefing e diz o que falta
+  document.querySelector('nav [data-tela="operacao"]').click();
+  await ate('#submenu-operacao:not([hidden])');
+  document.querySelector('.submenu [data-tela="apresentacoes"]').click();
+  await ate('.cabeca h1');
+  await esperar(250);
+  conferir('a tela de apresentações abre', texto('.cabeca h1'), 'Apresentações');
+  conferir('sem deck ainda, explica de onde ele nasce', texto('.tela'), (t) => t.includes('nasce do briefing'));
+
+  document.querySelector('nav [data-tela="operacao"]').click();
+  await ate('#submenu-operacao:not([hidden])');
+  conferir('o menu lateral tem oito itens', document.querySelectorAll('nav > button').length, 8);
+  conferir('e nenhum é do Studio', document.querySelector('[data-tela="studio"], [data-tela="paginas"], [data-tela="galeria"], [data-tela="blocos"], #submenu-studio'), null);
+  conferir('e a Operação abre o submenu dela', document.querySelectorAll('#submenu-operacao button').length, 6);
+  conferir('o submenu está visível dentro da Operação', document.getElementById('submenu-operacao').hidden, false);
+
+  // ── Documentos (item 19): a aba lista por cliente e gera a partir da base
+  document.querySelector('.submenu [data-tela="documentos"]').click();
+  await ate('.cabeca h1');
+  await esperar(275);
+  conferir('a aba de documentos abre', texto('.cabeca h1'), 'Documentos');
+  botao(document.querySelector('.acoes-cabeca'), 'Gerar documento').click();
+  await esperar(385);
+  conferir('o gerador pergunta cliente, projeto e tipo', texto('#gaveta'), (t) => t.includes('Cliente') && t.includes('Projeto') && t.includes('Documento de entrega'));
+  document.querySelector('.fundo-gaveta').click();
+  await esperar(250);
+
+  // ── Operação: a dashboard do item 12, com os números que levam a algum lugar
+  document.querySelector('nav [data-tela="operacao"]').click();
+  await ate('.bloco-operacao');
+  conferir('seis blocos na operação', document.querySelectorAll('.bloco-operacao').length, 6);
+  conferir('a operação fala de vendas e produção', texto('.tela'), (t) => t.includes('Vendas') && t.includes('Produção') && t.includes('Pós-venda'));
+
+  // ── Projetos: o quadro do que fechou, e mover a demanda de etapa
+  document.querySelector('nav [data-tela="projetos"]').click();
+  await ate('.cartao-contrato');
+  conferir('um projeto aberto', document.querySelectorAll('.cartao-contrato').length, 1);
+  conferir('o projeto é da identidade vendida', texto('.cartao-contrato'), (t) => t.includes('Identidade visual'));
+  document.querySelector('.cartao-contrato').click();
+  await esperar(660);
+  conferir('seis colunas no quadro', document.querySelectorAll('.quadro .coluna').length, 6);
+
+  botao(document.querySelector('.cabeca'), 'Configurar').click();
+  await esperar(495);
+  conferir('a gaveta de configurar abre', texto('#gaveta'), (t) => t.includes('Configurar') && t.includes('Tipo') && t.includes('De quem é'));
+  gaveta().querySelector('input[type="text"]').value = 'Identidade visual renomeada';
+  botao(gaveta(), 'Salvar').click();
+  await esperar(990);
+  conferir('o nome muda depois de criado', texto('.cabeca h1'), 'Identidade visual renomeada');
+  conferir('as demandas do roteiro', document.querySelectorAll('.coluna[data-etapa="a-fazer"] .ficha-cliente').length, 8);
+  document.querySelector('.coluna[data-etapa="a-fazer"] .ficha-cliente').click();
+  await esperar(550);
+  conferir('a ficha da demanda abre', texto('#gaveta'), (t) => t.includes('Comentários') && t.includes('Arquivos'));
+  // Aprovação (item 8): a seção de versões existe e explica o que falta. Subir arte de
+  // verdade abre o seletor de arquivo do macOS, que não dá para dirigir daqui.
+  conferir('versões na ficha', texto('#gaveta'), (t) => t.includes('Versões e aprovação') && t.includes('Nenhuma arte guardada'));
+
+  const caixaDescricao = gaveta().querySelector('textarea');
+  caixaDescricao.value = 'rascunho que não pode se perder';
+  caixaDescricao.dispatchEvent(new Event('input'));
+  await esperar(330);
+  document.querySelector('.fundo-gaveta').click();
+  await esperar(330);
+  document.querySelector('.coluna[data-etapa="a-fazer"] .ficha-cliente').click();
+  await esperar(550);
+  conferir('o rascunho voltou ao reabrir a ficha', gaveta().querySelector('textarea').value, 'rascunho que não pode se perder');
+  conferir('e a ficha avisa que recuperou', texto('#gaveta'), (t) => t.includes('Recuperei o que você estava escrevendo'));
+  // Há dois "Salvar" na ficha (o do responsável e o da demanda): pegar o da seção certa.
+  botao([...gaveta().querySelectorAll('.secao-gaveta')].find((x) => (x.querySelector('h3') || {}).textContent === 'A demanda'), 'Salvar').click();
+  await esperar(990);
+  conferir('a demanda foi salva', avisos(), (t) => /Demanda salva|erro/i.test(t) ? /Demanda salva/.test(t) : 'sem aviso: ' + t);
+  conferir('o rascunho foi embora depois de salvar', Object.keys(localStorage).filter((k) => k.startsWith('rascunho:')).join(' '), '');
+  document.querySelector('.coluna[data-etapa="a-fazer"] .ficha-cliente').click();
+  await esperar(550);
+  conferir('depois de salvar, o aviso some', texto('#gaveta'), (t) => !t.includes('Recuperei o que você estava escrevendo'));
+  conferir('e o texto salvo está lá', gaveta().querySelector('textarea').value, 'rascunho que não pode se perder');
+
+  botao([...gaveta().querySelectorAll('.secao-gaveta')][0], 'Fazendo').click();
+  await esperar(825);
+  conferir('a demanda mudou de coluna', document.querySelectorAll('.coluna[data-etapa="fazendo"] .ficha-cliente').length, 1);
+
+  // "Nova demanda" perguntava com prompt(), que o Electron não tem — o botão não fazia nada.
+  botao(document.querySelector('.acoes-cabeca'), 'Nova demanda').click();
+  await esperar(495);
+  conferir('a ficha inteira abre de uma vez', texto('#gaveta'), (t) => t.includes('Descrição') && t.includes('Prazo') && t.includes('Prioridade'));
+  gaveta().querySelector('input[type="text"]').value = 'Peça extra pedida na reunião';
+  gaveta().querySelector('textarea').value = 'o que precisa ter nessa peça';
+  botao(gaveta(), 'Cadastrar').click();
+  await esperar(825);
+  conferir('a demanda nova entrou no quadro', texto('.coluna[data-etapa="a-fazer"]'), (t) => t.includes('Peça extra pedida na reunião'));
+  conferir('o responsável padrão tem nome', texto('.coluna[data-etapa="a-fazer"]'), (t) => t.includes('Alex'));
+
+  // ── Delegação: cadastrar designer, atribuir e passar pela revisão interna
+  // O passo acima terminou DENTRO do quadro de um projeto, onde não há abas: volta primeiro.
+  botao(document.querySelector('.acoes-cabeca'), 'Projetos').click();
+  await esperar(660);
+  botao(document.querySelector('.abas'), 'Equipe').click();
+  await esperar(550);
+  botao(document.querySelector('.acoes-cabeca'), 'Novo designer').click();
+  await esperar(495);
+  gaveta().querySelector('input[type="text"]').value = 'João Parceiro';
+  gaveta().querySelector('input[inputmode="decimal"]').value = '150';
+  botao(gaveta(), 'Cadastrar').click();
+  await esperar(825);
+  conferir('designer na equipe', texto('.tela'), (t) => t.includes('João Parceiro'));
+
+  document.querySelectorAll('.abas button')[0].click();
+  await esperar(550);
+  document.querySelector('.cartao-contrato').click();
+  await esperar(660);
+  document.querySelector('.coluna[data-etapa="fazendo"] .ficha-cliente').click();
+  await esperar(550);
+  const selectQuem = [...gaveta().querySelectorAll('select')].find((x) => [...x.options].some((op) => op.textContent.includes('João Parceiro')));
+  selectQuem.value = [...selectQuem.options].find((op) => op.textContent.includes('João Parceiro')).value;
+  botao(gaveta(), 'Salvar responsável').click();
+  await esperar(825);
+  conferir('a demanda mostra quem faz', texto('.coluna[data-etapa="fazendo"]'), (t) => t.includes('João Parceiro'));
+
+  document.querySelector('.coluna[data-etapa="fazendo"] .ficha-cliente').click();
+  await esperar(550);
+  botao(gaveta(), 'Revisão interna').click();
+  await esperar(825);
+  document.querySelector('.coluna[data-etapa="revisao"] .ficha-cliente').click();
+  await esperar(550);
+  conferir('revisão interna aparece', texto('#gaveta'), (t) => t.includes('Nada vai ao cliente sem passar por aqui'));
+  botao(gaveta(), 'Aprovar e mandar ao cliente').click();
+  await esperar(825);
+  conferir('aprovada foi para o cliente', document.querySelectorAll('.coluna[data-etapa="com-cliente"] .ficha-cliente').length, 1);
+
+  responder = (texto) => !/escolher agora os arquivos/.test(texto);
+  botao(document.querySelector('.acoes-cabeca'), 'Finalizar projeto').click();
+  // dois avisos da tela em sequência (pendências e arquivos) antes de finalizar: espera o resultado
+  for (let fim = Date.now() + 8000; Date.now() < fim && !/entregue/.test(avisos()); ) await esperar(250);
+  await esperar(330);
+  conferir('projeto entregue', avisos(), (t) => /entregue/.test(t));
+  conferir('continua no quadro depois de finalizar', texto('.acoes-cabeca'), (t) => t.includes('Reabrir'));
+  responder = () => true;
+  botao(document.querySelector('.acoes-cabeca'), 'Projetos').click();
+  await esperar(660);
+
+  // ── Mensais: o contrato aparece com a marca certa, e receber baixa o mês
+  document.querySelector('nav [data-tela="operacao"]').click();
+  await ate('#submenu-operacao:not([hidden])');
+  document.querySelector('.submenu [data-tela="mensais"]').click();
+  await ate('.cartao-contrato');
+  // O selo entra com contagem animada: esperar o número, e não um tempo fixo.
+  for (let i = 0; i < 40 && !/900/.test(texto('.selo strong')); i += 1) await esperar(250);
+  conferir('receita recorrente no selo', texto('.selo strong'), (t) => t.includes('900'));
+  conferir('um contrato', document.querySelectorAll('.cartao-contrato').length, 1);
+  conferir('a marca do contrato, não a principal', texto('.cartao-contrato'), (t) => t.includes('Segunda Marca'));
+  conferir('entrega contada no mês', texto('.cartao-contrato'), (t) => t.includes('1 de 12'));
+  botao(document.querySelector('.cartao-contrato'), 'Recebi a mensalidade').click();
+  await esperar(825);
+  conferir('mensalidade registrada', avisos(), (t) => /Mensalidade registrada/.test(t));
+  document.querySelector('.cartao-contrato').click();
+  await esperar(550);
+  conferir('a ficha do contrato abre com os meses', texto('#gaveta'), (t) => t.includes('Os meses') && t.includes('Peças entregues'));
+  document.querySelector('.fundo-gaveta').click();
+  await esperar(275);
+
+  // ── Portfólio: ordem muda
+  document.querySelector('nav [data-tela="operacao"]').click();
+  await ate('#submenu-operacao:not([hidden])');
+  document.querySelector('.submenu [data-tela="portfolio"]').click();
+  await esperar(660);
+  const nomes = () => [...document.querySelectorAll('.projeto strong')].map((x) => x.textContent);
+  const antes = nomes();
+  conferir('cinco projetos', antes.length, 5);
+  document.querySelectorAll('.projeto')[0].querySelector('[title="Mais para o fim"]').click();
+  await esperar(825);
+  conferir('trocou de lugar', nomes()[0], antes[1]);
+
+  // ── Serviços: preço salvo ao sair do campo
+  document.querySelector('nav [data-tela="operacao"]').click();
+  await ate('#submenu-operacao:not([hidden])');
+  document.querySelector('.submenu [data-tela="servicos"]').click();
+  await esperar(660);
+  const preco = document.querySelector('.tabela .preco');
+  preco.value = '420';
+  preco.dispatchEvent(new Event('change'));
+  await esperar(660);
+  conferir('preço salvo', avisos(), (t) => /420,00/.test(t));
+
+  document.querySelector('nav [data-tela="projetos"]').click();
+  await esperar(825);
+  document.querySelectorAll('.abas button')[0].click();
+  await esperar(660);
+  [...document.querySelectorAll('.filtros button')].find((b) => b.textContent.trim() === 'Todos').click();
+  await esperar(990);
+  conferir('o filtro Todos mostra o projeto concluído', document.querySelectorAll('.cartao-contrato').length, (n) => n >= 1);
+
+  const luz = (cor) => {
+    const [r, g, b] = cor.match(/\\d+/g).slice(0, 3).map((v) => {
+      const c = Number(v) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contraste = (a, b) => {
+    const [claro, escuro] = [luz(a), luz(b)].sort((x, y) => y - x);
+    return (claro + 0.05) / (escuro + 0.05);
+  };
+
+  document.getElementById('troca-tema').click();
+  await esperar(250);
+  conferir('o tema escuro entra', document.body.classList.contains('escuro'), true);
+  const cartaoEscuro = document.querySelector('.cartao, .tabela-clientes, .cartao-contrato');
+  if (cartaoEscuro) {
+    const fundo = getComputedStyle(cartaoEscuro).backgroundColor;
+    const texto = getComputedStyle(cartaoEscuro).color;
+    conferir('no escuro, o texto continua legível no cartão', Math.round(contraste(fundo, texto) * 10) / 10, (v) => v >= 4.5);
+    conferir('e o cartão é mesmo escuro', luz(fundo), (v) => v < 0.2);
+  }
+  document.getElementById('troca-tema').click();
+  await esperar(200);
+  conferir('e volta para o claro', document.body.classList.contains('escuro'), false);
+  try { localStorage.removeItem('tema'); } catch { /* sem armazenamento */ }
+
+  conferir('a Memória saiu do menu principal', document.querySelector('nav > [data-tela="memoria"]'), null);
+  document.querySelector('nav > [data-tela="configuracoes"]').click();
+  await esperar(660);
+  conferir('as configurações dizem de onde vem cada coisa', texto('.tela'), (t) => t.includes('Onde os dados moram') && t.includes('Publicação') && !t.includes('Motor'));
+  conferir('o cartão entre computadores aparece', texto('#cartao-entre'), (t) => t.includes('Entre computadores') && t.includes('Chave do outro computador'));
+  conferir('e o do Google, com o botão de conectar', texto('.tela'), (t) => t.includes('Google Drive e Meet'));
+  document.querySelector('#cartao-entre input').value = 'curta';
+  [...document.querySelectorAll('#cartao-entre button')].find((b) => b.textContent === 'Ligar').click();
+  await esperar(660);
+  conferir('chave curta é recusada com o motivo', document.body.textContent, (t) => t.includes('chave de sincronia inválida'));
+  const cartaoAt = [...document.querySelectorAll('.cartao')].find((c) => c.textContent.includes('Atualização do app'));
+  conferir('o cartão da atualização aparece, ligado', cartaoAt && cartaoAt.querySelector('input[type=checkbox]').checked, true);
+  cartaoAt.querySelector('input[type=checkbox]').click();
+  await esperar(500);
+  const desligado = [...document.querySelectorAll('.cartao')].find((c) => c.textContent.includes('Atualização do app'));
+  conferir('desligada, a dica aponta as Releases do GitHub', desligado.textContent, (t) => t.includes('Desligada') && t.includes('GitHub'));
+  desligado.querySelector('input[type=checkbox]').click();
+  await esperar(500);
+  conferir('e religa', [...document.querySelectorAll('.cartao')].find((c) => c.textContent.includes('Atualização do app')).querySelector('input').checked, true);
+
+  document.querySelector('nav [data-tela="operacao"]').click();
+  await ate('#submenu-operacao:not([hidden])');
+  document.querySelector('#submenu-operacao [data-tela="portfolio"]').click();
+  await ate('.cabeca h1');
+  await esperar(275);
+  botao(document.querySelector('.acoes-cabeca'), 'Site').click();
+  await esperar(385);
+  conferir('a gaveta do site pede nome e endereço', texto('#gaveta'), (t) => t.includes('Nome') && t.includes('Endereço') && t.includes('Pôr no portfólio'));
+  document.querySelector('.fundo-gaveta').click();
+  await esperar(250);
+
+  return falhas.length ? 'FALHAS\\n' + falhas.join('\\n') : 'TUDO OK';
+})().catch((erro) => 'EXPLODIU depois de "' + window.__ultimo + '": ' + erro.message)`;
+
+semear();
+const retrato = path.join(dir, 'tela.png');
+const electron = path.join(RAIZ, 'node_modules', '.bin', 'electron');
+if (!fs.existsSync(electron)) {
+  console.error('  Electron não instalado — rode npm install');
+  process.exit(2);
+}
+const r = spawnSync(electron, ['.'], { cwd: RAIZ, encoding: 'utf8', timeout: 300000, env: { ...ambiente, DESIGN_RETRATO: retrato, DESIGN_RETRATO_JS: ROTEIRO } });
+const saida = `${r.stdout || ''}\n${r.stderr || ''}`;
+const bloco = saida.split('===JS===')[1];
+const resultado = bloco ? bloco.split('===FIM===')[0].trim() : '';
+const erros = saida.split('\n').filter((l) => l.startsWith('[janela]'));
+
+// A base de teste some; o retrato fica para olhar quando algo falha.
+const guardado = path.join(os.tmpdir(), 'design-tela.png');
+if (fs.existsSync(retrato)) fs.copyFileSync(retrato, guardado);
+fs.rmSync(dir, { recursive: true, force: true });
+
+if (erros.length) console.error(`\n  erros na janela:\n  ${erros.join('\n  ')}`);
+if (resultado === 'TUDO OK') {
+  console.log(`\n  ✓ a tela passou em todos os passos (retrato: ${guardado})\n`);
+  process.exit(erros.length ? 1 : 0);
+}
+console.error(`\n  ✗ ${resultado || 'a janela não respondeu — veja a saída acima'}\n  retrato: ${guardado}\n`);
+if (!resultado) console.error(saida.split('\n').slice(-15).join('\n'));
+process.exit(1);

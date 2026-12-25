@@ -1,0 +1,230 @@
+{
+ "clientes": [
+  {
+   "id": "c-antigo",
+   "nome": "Cliente Exemplo",
+   "empresa": "Empresa Exemplo",
+   "contato": "",
+   "instagram": "",
+   "cidade": "",
+   "etapa": "novo",
+   "origem": "caca",
+   "placeId": "lugar-de-exemplo",
+   "nicho": "doceria",
+   "criadoEm": "2026-10-01",
+   "contatos": [
+    {
+     "em": "2026-10-02",
+     "canal": "whatsapp",
+     "nota": "rascunho de exemplo",
+     "autor": "caca-rascunho"
+    }
+   ],
+   "notas": []
+  }
+ ],
+ "projetos": [
+  {
+   "id": "pj-antigo",
+   "clienteId": "c-antigo",
+   "nome": "Projeto antigo",
+   "tipo": "identidade",
+   "status": "aberto",
+   "criadoEm": "2026-10-01T09:00",
+   "demandas": [
+    {
+     "id": "d1",
+     "titulo": "Logo principal",
+     "descricao": "nota minha\n\n— risco · caminho A · 01/10 —\nNome inventado\n\nA ideia\nUma linha de exemplo inventada\n— fim do risco —",
+     "textoArte": "",
+     "etapa": "revisao",
+     "prioridade": "normal",
+     "prazo": null,
+     "formatos": [],
+     "arquivos": [],
+     "comentarios": [],
+     "historico": [],
+     "criadoEm": "2026-10-01T09:00",
+     "risco": {
+      "bloco": "x",
+      "texto": "— risco · caminho A · 01/10 —\nNome inventado\n\nA ideia\nUma linha de exemplo inventada\n— fim do risco —",
+      "dados": {
+       "tipo": "logo"
+      }
+     }
+    },
+    {
+     "id": "d2",
+     "titulo": "Copy da capa",
+     "descricao": "— guia · verbo · 07/10 —\nPor quê: exemplo inventado\n— fim do guia —",
+     "textoArte": "",
+     "etapa": "a-fazer",
+     "prioridade": "normal",
+     "prazo": null,
+     "formatos": [],
+     "arquivos": [],
+     "comentarios": [],
+     "historico": [],
+     "criadoEm": "2026-10-07T10:00",
+     "origem": {
+      "agente": "verbo",
+      "rodada": "rd1",
+      "bloco": "— guia · verbo · 07/10 —\nPor quê: exemplo inventado\n— fim do guia —",
+      "liberado": {
+       "variacao": "A",
+       "linhas": []
+      }
+     }
+    }
+   ],
+   "rodadas": [
+    {
+     "id": "rd1",
+     "agente": "verbo",
+     "estado": "pronta",
+     "em": "2026-10-07T10:00",
+     "ms": 7,
+     "maquina": "mac",
+     "tarefas": [
+      {
+       "demandaId": "d2",
+       "titulo": "Copy da capa"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "briefings": [
+  {
+   "id": "b-antigo",
+   "servico": "identidade-visual",
+   "servicoNome": "Identidade visual",
+   "projetoId": "pj-antigo",
+   "clienteId": "c-antigo",
+   "cliente": {
+    "nome": "Cliente Exemplo"
+   },
+   "perguntas": [
+    {
+     "id": "marca",
+     "titulo": "Nome da marca",
+     "tipo": "curta"
+    }
+   ],
+   "respostas": {
+    "marca": "Marca Exemplo A"
+   },
+   "respondidoEm": "2026-10-01T08:00",
+   "criadoEm": "2026-10-01",
+   "analise": {
+    "estado": "pronta",
+    "em": "2026-10-01T10:00",
+    "ms": 3,
+    "maquina": "mac",
+    "impressao": "x",
+    "resultado": {
+     "marca": {
+      "nome_exato": "Marca Exemplo A"
+     },
+     "caminhos": [
+      {
+       "id": "A",
+       "nome": "Nome inventado",
+       "ideia": "Uma linha de exemplo inventada"
+      }
+     ]
+    },
+    "escolhido": {
+     "caminho": "A",
+     "nome": "Nome inventado",
+     "em": "2026-10-01T11:00",
+     "ms": 4,
+     "projetoId": "pj-antigo",
+     "antes": [],
+     "depois": []
+    }
+   }
+  }
+ ],
+ "memoria": [
+  {
+   "id": "mem1",
+   "assunto": "prazos",
+   "titulo": "Prazo de exemplo",
+   "conteudo": "Sempre combinar por escrito.",
+   "quando": [
+    "sempre"
+   ],
+   "usos": 2,
+   "criadoEm": "2026-10-01T09:00",
+   "revisadoEm": "2026-10-01T09:00"
+  }
+ ],
+ "segundas": [
+  {
+   "id": "s-1",
+   "semana": "2026-10-05",
+   "maquina": "mac",
+   "ms": 9,
+   "em": "2026-10-05T08:00",
+   "estado": "pronta"
+  }
+ ],
+ "cacaDias": [
+  {
+   "id": "caca-1",
+   "data": "2026-10-06",
+   "maquina": "mac",
+   "em": "2026-10-06T08:00",
+   "estado": "pronta",
+   "leads": [
+    {
+     "id": "l1",
+     "placeId": "lugar-de-exemplo",
+     "estado": "aprovado",
+     "clienteId": "c-antigo"
+    }
+   ]
+  }
+ ],
+ "cacaNichos": [
+  {
+   "id": "doceria",
+   "ativo": true
+  }
+ ],
+ "cacaVistos": [
+  {
+   "id": "lugar-de-exemplo",
+   "em": "2026-10-06T08:00"
+  }
+ ],
+ "cacaRodizio": [
+  {
+   "id": "doceria",
+   "proxima": 2
+  }
+ ],
+ "cacaUso": [
+  {
+   "id": "uso-1",
+   "maquina": "mac",
+   "mes": "2026-10",
+   "buscas": 3
+  }
+ ],
+ "bloqueio": [
+  {
+   "id": "bl1",
+   "placeId": "outro-lugar",
+   "telefone": null,
+   "motivo": "exemplo",
+   "em": "2026-10-06T08:00"
+  }
+ ],
+ "cacaTeto": {
+  "buscasDia": 10,
+  "detalhesDia": 20
+ }
+}

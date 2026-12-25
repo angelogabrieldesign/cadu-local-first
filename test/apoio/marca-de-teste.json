@@ -1,0 +1,263 @@
+{
+  "nome": "Estúdio Exemplo",
+  "primeiroNome": "Alex",
+  "profissao": "designer",
+  "cidade": "Cidade Exemplo/UF",
+  "instagram": "@estudioexemplo",
+  "instagramUrl": "https://www.instagram.com/estudioexemplo/",
+  "redes": [
+    {
+      "rede": "instagram",
+      "url": "https://www.instagram.com/estudioexemplo/"
+    },
+    {
+      "rede": "youtube",
+      "url": "https://www.youtube.com/@estudioexemplo"
+    },
+    {
+      "rede": "tiktok",
+      "url": "https://www.tiktok.com/@estudioexemplo"
+    },
+    {
+      "rede": "behance",
+      "url": "https://www.behance.net/estudioexemplo"
+    },
+    {
+      "rede": "pinterest",
+      "url": "https://br.pinterest.com/estudioexemplo/"
+    },
+    {
+      "rede": "linkedin",
+      "url": "https://www.linkedin.com/in/estudioexemplo/"
+    },
+    {
+      "rede": "site",
+      "url": "https://estudio.example",
+      "oculta": true
+    },
+    {
+      "rede": "whatsapp"
+    }
+  ],
+  "whatsapp": "(11) 90000-0000",
+  "foto": "img/foto-perfil.png",
+  "assinatura": "img/assinatura.svg",
+  "contrato": {
+    "nome": "ALEX NUNES DE EXEMPLO",
+    "documento": "00.000.000/0001-91",
+    "endereco": "",
+    "foro": "Cidade Exemplo/UF"
+  },
+  "pix": {
+    "chave": "00000000000191",
+    "tipo": "CNPJ",
+    "nome": "ALEX NUNES E",
+    "cidade": "CIDADE EXEMPLO"
+  },
+  "urlBase": "https://propostas.estudio.example",
+  "quemSou": [
+    "Primeiro parágrafo **de exemplo**.",
+    "Segundo parágrafo."
+  ],
+  "fechoQuemSou": "Vamos conversar sobre a sua marca?",
+  "pagamento": {
+    "meios": [
+      "Transferência Pix",
+      "Boleto bancário"
+    ],
+    "formato": "O pagamento é feito 50% antes do início do projeto e 50% após a entrega do mesmo.",
+    "sinal": "O projeto só terá início com algum **sinal de pagamento**.",
+    "prioridade": "**10% de desconto** no Pix **à vista**.",
+    "condicoesDoContrato": "Pagamento à vista no Pix tem 10% de desconto.",
+    "notaPreco": [
+      "50% antes e 50% depois, via Pix ou boleto bancário",
+      "10% de desconto no Pix à vista",
+      "No cartão, com os acréscimos da operadora"
+    ]
+  },
+  "recursos": {
+    "geradorDeArtes": true
+  },
+  "espacos": {
+    "oficina3d": "Oficina 3D",
+    "estudio": "Estúdio Exemplo"
+  },
+  "contasBloqueadas": [
+    "agencia.example"
+  ],
+  "servicosIniciais": [
+    {
+      "id": "logo",
+      "nome": "Logo Essencial",
+      "resumo": "Serviço de exemplo",
+      "blocos": [
+        {
+          "titulo": "Você recebe",
+          "itens": [
+            "Item de exemplo da logo",
+            "Arquivos de exemplo"
+          ]
+        }
+      ],
+      "preco": 500,
+      "prazoDias": 5,
+      "modelo": "identidade-visual",
+      "categoria": "Identidade visual"
+    },
+    {
+      "id": "completa",
+      "nome": "Identidade Completa",
+      "resumo": "",
+      "blocos": [
+        {
+          "titulo": "Identidade Visual",
+          "itens": [
+            "Item de exemplo 1",
+            "Item de exemplo 2"
+          ]
+        },
+        {
+          "titulo": "Aplicações",
+          "itens": [
+            "**03 aplicações** de exemplo"
+          ]
+        },
+        {
+          "titulo": "Manual da Marca",
+          "itens": [
+            "Documento de exemplo."
+          ]
+        }
+      ],
+      "preco": 1000,
+      "prazoDias": 10,
+      "modelo": "identidade-visual",
+      "categoria": "Identidade visual"
+    },
+    {
+      "id": "social-media",
+      "nome": "Social media — mensal",
+      "resumo": "Gestão de conteúdo do feed, mês a mês",
+      "blocos": [
+        {
+          "titulo": "Todo mês",
+          "itens": [
+            "Calendário de exemplo",
+            "Artes de exemplo"
+          ]
+        }
+      ],
+      "preco": 1200,
+      "prazoDias": 30,
+      "recorrencia": "mensal",
+      "modelo": "social-media",
+      "categoria": "Social media"
+    },
+    {
+      "id": "social-media-projeto",
+      "nome": "Social media — pacote de artes",
+      "resumo": "Um número combinado de peças, valor único",
+      "blocos": [
+        {
+          "titulo": "Você recebe",
+          "itens": [
+            "Peças de exemplo"
+          ]
+        }
+      ],
+      "preco": 600,
+      "prazoDias": 7,
+      "recorrencia": "unica",
+      "modelo": "social-media",
+      "categoria": "Social media"
+    },
+    {
+      "id": "thumbnail-avulsa",
+      "nome": "Thumbnail — avulsa",
+      "resumo": "Thumbnail para vídeo do YouTube ou live",
+      "blocos": [
+        {
+          "titulo": "Você recebe",
+          "itens": [
+            "1 thumbnail de exemplo"
+          ]
+        }
+      ],
+      "preco": 100,
+      "prazoDias": 2,
+      "recorrencia": "unica",
+      "modelo": "geral",
+      "categoria": "Thumbnail"
+    },
+    {
+      "id": "thumbnail-mensal",
+      "nome": "Thumbnail — mensal",
+      "resumo": "As thumbnails do canal, mês a mês",
+      "blocos": [
+        {
+          "titulo": "Todo mês",
+          "itens": [
+            "**{quantidade} thumbnails** de exemplo"
+          ]
+        }
+      ],
+      "preco": 1000,
+      "prazoDias": 2,
+      "quantidade": 30,
+      "recorrencia": "mensal",
+      "modelo": "geral",
+      "categoria": "Thumbnail"
+    }
+  ],
+  "portfolioInicial": [
+    {
+      "id": "marca-a",
+      "tipo": "ficha",
+      "nome": "Marca Exemplo A",
+      "cabecalho": "img/linha-vertical.png",
+      "texto": [
+        "Projeto de exemplo.",
+        "Segundo parágrafo de exemplo.",
+        "Terceiro parágrafo de exemplo:",
+        "**Um • Dois • Três**"
+      ],
+      "imagens": [
+        "img/fundo-grade-claro.png",
+        "img/fundo-topografico.png",
+        "img/topo-recorte.png"
+      ]
+    },
+    {
+      "id": "marca-b",
+      "tipo": "imagem",
+      "nome": "Marca Exemplo B",
+      "imagens": [
+        "img/fundo-grade-claro.png"
+      ]
+    },
+    {
+      "id": "marca-c",
+      "tipo": "imagem",
+      "nome": "Marca Exemplo C",
+      "imagens": [
+        "img/fundo-grade-claro.png"
+      ]
+    },
+    {
+      "id": "marca-d",
+      "tipo": "imagem",
+      "nome": "Marca Exemplo D",
+      "imagens": [
+        "img/fundo-grade-claro.png"
+      ]
+    },
+    {
+      "id": "dr-exemplo",
+      "tipo": "imagem",
+      "nome": "Dr. Exemplo",
+      "imagens": [
+        "img/fundo-grade-claro.png"
+      ]
+    }
+  ]
+}

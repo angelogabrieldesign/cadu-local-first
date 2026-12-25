@@ -1,0 +1,568 @@
+{
+ "versao": "1",
+ "marca": {
+  "nome_exato": "Casa Iaiá",
+  "segmento": "Doceria artesanal de bairro (bolos de festa e doces finos)",
+  "porte_tempo": "MEI, 1 a 2 anos"
+ },
+ "resumo": {
+  "o_projeto": "A Casa Iaiá é uma doceria artesanal de bairro em Salvador que faz bolos de festa, doces finos, bolo de rolo, cocada de forno e bolo de aipim com as receitas da avó Maria, a Iaiá. O público são mulheres de 30 a 55 anos, mães que organizam o aniversário dos filhos e a festa da família. A logo atual é o nome numa fonte do Canva e \"parece de qualquer loja\". O projeto precisa de uma identidade com dono, pronta para a loja física que abre em novembro na garagem da casa da avó.",
+  "onliness": {
+   "frase": "A Casa Iaiá é a única doceria artesanal que faz bolos de festa com as receitas da avó Iaiá, no dia da entrega, sem conservante e com prova antes de fechar, para mães que organizam a festa da família, em Salvador, na casa onde essas receitas nasceram.",
+   "forca": "forte",
+   "por_que": "O que ninguém copia é a avó, o caderno e a casa (significado, ideia, final). 'Feito no dia' e 'sem conservante' sozinhos seriam genéricos na categoria, mas aqui servem de prova da história, não de diferencial principal."
+  },
+  "onda_do_diferencial": "produto",
+  "prazo": "Até um mês. A inauguração da loja física é em novembro, então a marca precisa estar aprovada até o fim de outubro para dar tempo de produzir a fachada e as embalagens.",
+  "frases_do_cliente": [
+   "Iaiá era o apelido da minha avó Maria",
+   "A casa dela era onde a família toda se encontrava no domingo.",
+   "ela escrevia as receitas à mão num caderno",
+   "tudo é feito no dia da entrega, sem conservante",
+   "A cliente prova antes de fechar a encomenda.",
+   "bolo bonito que tenha gosto de bolo de avó",
+   "A loja física vai ser na garagem da casa da minha avó.",
+   "parece de qualquer loja",
+   "Doce de casa."
+  ]
+ },
+ "travas": {
+  "cores_proibidas": [
+   "roxo",
+   "lilás",
+   "violeta",
+   "lavanda",
+   "uva/berinjela",
+   "magenta e fúcsia (vizinhos do roxo; deixados de fora por segurança)"
+  ],
+  "elementos_proibidos": [
+   "cupcake",
+   "chapéu de chef"
+  ],
+  "exigencias_tecnicas": [
+   {
+    "aplicacao": "Embalagem ou rótulo",
+    "exigencia": "Precisa funcionar sobre fundo colorido (caixa kraft, fita, papel de seda) e em etiqueta pequena, com versão em 1 cor para carimbo ou impressão barata."
+   },
+   {
+    "aplicacao": "Redes sociais (capa, destaques, ícones)",
+    "exigencia": "Precisa de uma versão compacta que caiba num círculo pequeno (avatar de cerca de 110 px e ícones de destaque)."
+   },
+   {
+    "aplicacao": "Fachada ou placa",
+    "exigencia": "Leitura a distância, contraste alto, nome legível. Traço fino ou script muito conectado não passa."
+   },
+   {
+    "aplicacao": "Cartão de visita",
+    "exigencia": "Precisa de versão em 1 cor e boa leitura em tamanho pequeno (cerca de 3 cm de largura)."
+   }
+  ],
+  "cliches_do_segmento": [
+   "cupcake",
+   "chapéu de chef",
+   "batedor/fouet",
+   "rolo de massa",
+   "colher de pau cruzada",
+   "cereja no topo",
+   "glacê escorrendo",
+   "bolo genérico com vela",
+   "rosa + dourado com script fino",
+   "fita colorida, baiana de acarajé e cartões-postais de Salvador (fora do briefing)"
+  ]
+ },
+ "leitura_criativa": {
+  "personalidade": {
+   "tres_palavras": [
+    "Acolhedora",
+    "Alegre",
+    "Tradicional"
+   ],
+   "arquetipo_principal": {
+    "nome": "Cuidador",
+    "evidencia": "palavras 'Acolhedora'; significado: a casa onde a família se encontrava no domingo; quem: mães que organizam a festa da família."
+   },
+   "arquetipo_secundario": {
+    "nome": "Inocente",
+    "evidencia": "diferente: 'sem conservante', feito no dia; quem: 'gosto de bolo de avó'; palavra 'Tradicional' e slogan 'Doce de casa.'"
+   },
+   "prisma": {
+    "fisico": "Bolos de festa e de aniversário, doces finos, bolo de rolo, cocada de forno e bolo de aipim aos sábados; loja na garagem da casa da avó (produtos, final).",
+    "personalidade": "Acolhedora, alegre e tradicional (palavras).",
+    "cultura": "Receitas da avó Maria, a Iaiá, escritas à mão num caderno; tudo feito no dia, sem conservante (significado, ideia, diferente).",
+    "relacao": "A cliente prova antes de fechar; a marca recebe como a casa da avó recebia a família no domingo (diferente, significado).",
+    "reflexo": "Mães de 30 a 55 anos que organizam a festa da família e querem bolo bonito com gosto de bolo de avó (quem).",
+    "autoimagem": null
+   }
+  },
+  "tom": {
+   "regua": {
+    "classico": 2,
+    "seria": 4,
+    "simples": 2,
+    "delicada": 2
+   },
+   "traducao_visual": [
+    "Clássica (2): letra com raiz tradicional (serifa de estilo antigo ou letra de mão de caderno), proporções clássicas; um emblema cabe.",
+    "Descontraída (4): cantos e terminais arredondados, cor quente e viva, espaço para um pequeno prazer embutido (o acento, o pingo, a espiral).",
+    "Simples (2): uma ideia por caminho, poucos elementos, peso quase uniforme.",
+    "Delicada (2): curvas e gesto leve, mas com peso médio de propósito, porque a fachada e o avatar não aguentam traço fino.",
+    "Ticket de R$ 120 a 350 e porte MEI: pede um ícone forte e barato de reproduzir (1 a 2 cores), não sofisticação de hastes (suposição)."
+   ]
+  },
+  "fazer": [
+   "Tirar o conceito da avó, do caderno e da casa (significado, ideia, final).",
+   "Usar terracota e creme como base, porque a cliente pediu e porque foge do rosa e dourado dos concorrentes.",
+   "Ter uma versão em círculo para o Instagram desde o primeiro rascunho.",
+   "Buscar um ar de coisa que existe há tempo, simples, como ela admira na @padariaexemplo.",
+   "Manter 'Casa Iaiá' com o acento e as maiúsculas como vieram, em todas as versões."
+  ],
+  "evitar": [
+   "Rosa e dourado com script fino: é o código do @docesexemplo1.",
+   "Qualquer utensílio de confeiteiro ou chapéu (o @confeitariaexemplo usa chapéu de chef).",
+   "Cupcake, glacê escorrendo, cereja.",
+   "Tudo o que é roxo e seus vizinhos.",
+   "Silhueta de casinha com telhado (lê como imobiliária).",
+   "Clichê baiano de cartão-postal; o briefing não pede Bahia turística."
+  ],
+  "contradicoes": [
+   {
+    "o_que": "Marcou 'Artística' e 'Simples' ao mesmo tempo, e nenhuma das duas está nas 3 palavras.",
+    "lado_seguido": "Simples",
+    "por_que": "A régua diz simples = 2 e o que ela admira na @padariaexemplo é 'antiga e simples'. O lado artístico entra só no gesto da letra à mão (caminho C)."
+   },
+   {
+    "o_que": "Régua delicada = 2 (tende a traço fino) contra aplicações de fachada e ícone de rede social, que pedem peso e contraste.",
+    "lado_seguido": "Delicado no desenho (curvas, gesto de mão), com peso médio no traço.",
+    "por_que": "Um traço fino some na placa e no avatar. A delicadeza fica na forma, não na espessura."
+   }
+  ],
+  "codigos_da_categoria": {
+   "descricao": "Pelo briefing: rosa e dourado (@docesexemplo1) e chapéu de chef (@confeitariaexemplo). Por convenção da categoria, a completar olhando os perfis: script fino caligráfico, cupcake, glacê e tons pastel.",
+   "fonte": "briefing"
+  }
+ },
+ "ideias_brutas": [
+  {
+   "ideia": "Logotipo feito com a letra real da avó, tirada do caderno de receitas.",
+   "de_onde": "ideia"
+  },
+  {
+   "ideia": "Emblema em forma de porta aberta em arco, com o nome dentro: a casa onde a família se encontrava.",
+   "de_onde": "significado"
+  },
+  {
+   "ideia": "A loja na garagem da avó como assinatura: 'Casa Iaiá' como uma placa de porta antiga.",
+   "de_onde": "final"
+  },
+  {
+   "ideia": "Fatia de bolo de rolo vista de frente: uma espiral grossa dentro de um círculo.",
+   "de_onde": "produtos"
+  },
+  {
+   "ideia": "O acento do 'á' desenhado como um risco de caneta vivo, virando a marca registrada.",
+   "de_onde": "marca (nome como forma)"
+  },
+  {
+   "ideia": "O ritmo I-a-i-á como monograma de vogais repetidas, para o avatar.",
+   "de_onde": "marca (nome como forma)"
+  },
+  {
+   "ideia": "Selo de ficha de receita, como etiqueta de caderno, com 'Doce de casa.' embaixo.",
+   "de_onde": "ideia + slogan"
+  },
+  {
+   "ideia": "Carimbo de 'feito hoje' com espaço para a data, como parte do sistema da embalagem.",
+   "de_onde": "diferente"
+  },
+  {
+   "ideia": "Mesa de domingo vista de cima, com círculos ao redor: o encontro da família de forma abstrata.",
+   "de_onde": "significado"
+  },
+  {
+   "ideia": "Zag de cor: terracota e amarelo-gema no lugar do rosa e dourado da concorrência.",
+   "de_onde": "concorrentes + cores_sim"
+  },
+  {
+   "ideia": "Nada a preservar da logo atual: é fonte de Canva e a própria cliente rejeita ('parece de qualquer loja').",
+   "de_onde": "logo_antiga"
+  }
+ ],
+ "caminhos": [
+  {
+   "id": "A",
+   "nome": "A porta de casa",
+   "papel": "apropriado",
+   "ideia": "A marca é a porta da casa da avó aberta de novo, agora como loja.",
+   "forma": "Emblema em arco arredondado, como o contorno de uma porta, com traço médio e uniforme. 'Casa' pequeno no alto do arco, 'Iaiá' grande no centro, um fio fino e 'Doce de casa.' embaixo, opcional. Simétrico.",
+   "tipo_de_logo": "emblema",
+   "paleta": [
+    {
+     "hex": "#B5532E",
+     "nome": "terracota",
+     "papel": "principal"
+    },
+    {
+     "hex": "#F4E6CF",
+     "nome": "creme",
+     "papel": "neutro"
+    },
+    {
+     "hex": "#3E2A20",
+     "nome": "café",
+     "papel": "apoio"
+    },
+    {
+     "hex": "#E0A526",
+     "nome": "amarelo-gema",
+     "papel": "destaque"
+    }
+   ],
+   "versao_uma_cor": "Arco e nome em café ou terracota chapados sobre qualquer fundo claro, ou vazado em creme sobre terracota. O arco fechado funciona como carimbo.",
+   "tipografia": {
+    "descricao": "Serifa de estilo antigo, com terminais arredondados e contraste baixo, um pouco irregular e calorosa, respeitando as maiúsculas do nome como vieram.",
+    "sugestoes": [
+     "Fraunces",
+     "Young Serif"
+    ]
+   },
+   "sistema": "O arco vazio vira moldura de posts e de etiqueta de encomenda. O arco com 'Iaiá' vira o avatar. Na fachada, o emblema na porta da garagem fecha a história: a porta da casa virou a porta da loja.",
+   "justificativa": [
+    {
+     "argumento": "A casa da avó era o ponto de encontro da família no domingo.",
+     "chave": "significado"
+    },
+    {
+     "argumento": "A loja física fica literalmente na casa da avó.",
+     "chave": "final"
+    },
+    {
+     "argumento": "Ela admira o que 'parece antiga e simples'.",
+     "chave": "admira"
+    },
+    {
+     "argumento": "Clássica 2 permite emblema e serifa de raiz tradicional.",
+     "chave": "tom"
+    },
+    {
+     "argumento": "Terracota e creme, com amarelo quente de destaque.",
+     "chave": "cores_sim"
+    }
+   ],
+   "riscos": [
+    "O arco pode ler como vitral de igreja ou selo de padaria genérico se o desenho não tiver um detalhe próprio.",
+    "O emblema reduzido perde o 'Casa' pequeno no avatar; a versão compacta precisa ser só o arco com 'Iaiá'.",
+    "Se o arco for confundido com casinha de telhado, cai no clichê de imobiliária."
+   ],
+   "notas": {
+    "simples": 4,
+    "apropriado": 5,
+    "distinto": 4,
+    "uma_cor": 5,
+    "legivel_pequeno": 3,
+    "escalavel": 4,
+    "atemporal": 5,
+    "sem_cliche": 4,
+    "vira_sistema": 4
+   },
+   "prompts": {
+    "generico": "Logo design for \"Casa Iaiá\", an emblem shaped like a rounded arched doorway: \"Casa\" small along the top inside the arch, \"Iaiá\" large in the center, a thin rule below. Soft old-style serif with rounded terminals, warm, slightly irregular, low contrast. Colors: terracotta #B5532E, cream #F4E6CF, coffee brown #3E2A20, egg-yolk yellow #E0A526. Flat vector, vintage-simple. Centered, solid white background, clean scalable shapes, works in one color, no gradients, no 3D, no mockup, no extra text.",
+    "ideogram": {
+     "prompt": "A vintage-simple, warm emblem frame: a rounded arched doorway outline in terracotta, drawn with a medium-weight even stroke, with an empty cream interior like an open front door, and a short coffee brown horizontal band across the lower part as a label area, with one small egg-yolk yellow dot at the top of the arch. A standalone symmetrical badge, centered with generous empty space around it. The background is plain solid white, giving the mark a cozy, homey, cheerful feeling of a family Sunday. Flat vector graphic design.",
+     "negative_prompt": "purple, lilac, violet, lavender, magenta, roxo, lilás, violeta, lavanda, cupcake, chef hat, chapéu de chef, whisk, rolling pin, cherry, dripping icing, pink and gold, house silhouette, roof, church window, text, letters, typography, gradient, 3D render, photorealistic, mockup, extra text, watermark",
+     "style": "Design",
+     "magic_prompt": "Off",
+     "aspect_ratio": "1:1",
+     "color_palette": [
+      "#B5532E",
+      "#F4E6CF",
+      "#3E2A20",
+      "#E0A526"
+     ],
+     "fundo": "solid white",
+     "variacao_so_simbolo": null,
+     "variacao_com_nome": "A vintage-simple, warm logo design for the brand \"Casa Iaiá\", featuring a rounded arched doorway emblem in terracotta. The text \"Casa Iaiá\" is written in a soft old-style serif with rounded terminals and low contrast, in coffee brown, with \"Casa\" small at the top of the arch and \"Iaiá\" large in the center. Only the brand name as text. The background is plain solid white, giving the logo a cozy, homey, cheerful look. Flat vector graphic design.",
+     "alerta_texto": "\"Iaiá\" tem acento agudo no último \"a\". O Ideogram pode tirar o acento, deslocá-lo para o \"i\" ou deformá-lo. Gere o arco e componha o nome no Figma; use a variação com nome só para explorar a composição."
+    }
+   }
+  },
+  {
+   "id": "B",
+   "nome": "A espiral do bolo de rolo",
+   "papel": "contraste",
+   "ideia": "Um símbolo de produto que nenhum concorrente usa: a fatia do bolo de rolo, redonda e alegre, no lugar de chapéu, cupcake ou rosa e dourado.",
+   "forma": "Círculo de massa cor de creme com uma espiral grossa de três voltas regulares até o centro, com contorno castanho. Símbolo à esquerda, nome em sans arredondada à direita.",
+   "tipo_de_logo": "simbolo_com_nome",
+   "paleta": [
+    {
+     "hex": "#D2553F",
+     "nome": "vermelho-goiaba",
+     "papel": "principal"
+    },
+    {
+     "hex": "#F5E3C3",
+     "nome": "creme de massa",
+     "papel": "neutro"
+    },
+    {
+     "hex": "#6B3A26",
+     "nome": "castanho torrado",
+     "papel": "apoio"
+    },
+    {
+     "hex": "#F2C14E",
+     "nome": "amarelo-aipim",
+     "papel": "destaque"
+    }
+   ],
+   "versao_uma_cor": "Espiral e contorno chapados em castanho ou vermelho sobre fundo claro, com a massa vazada. A espiral continua reconhecível só pelo desenho.",
+   "tipografia": {
+    "descricao": "Sans humanista arredondada, de peso médio a alto, amigável, com as maiúsculas do nome como vieram e espaçamento confortável.",
+    "sugestoes": [
+     "Nunito",
+     "Figtree"
+    ]
+   },
+   "sistema": "A espiral isolada é o avatar ideal (já é um círculo). Repetida, vira padrão para papel de embrulho, fita de caixa e fundo de destaques. O amarelo-aipim fica para o bolo de aipim de sábado nos posts.",
+   "justificativa": [
+    {
+     "argumento": "Bolo de rolo está na lista de produtos.",
+     "chave": "produtos"
+    },
+    {
+     "argumento": "Os concorrentes usam rosa e dourado e chapéu de chef; uma espiral de massa foge dos dois.",
+     "chave": "concorrentes"
+    },
+    {
+     "argumento": "O Instagram pede um ícone que caiba num círculo.",
+     "chave": "aplicacoes"
+    },
+    {
+     "argumento": "Descontraída 4 e 'Alegre': forma redonda e cor viva.",
+     "chave": "tom"
+    },
+    {
+     "argumento": "Tons quentes pedidos; vermelho-goiaba e amarelo sem encostar no roxo.",
+     "chave": "cores_sim"
+    }
+   ],
+   "riscos": [
+    "Bolo de rolo não é o produto principal (bolo de festa é); o símbolo pode sugerir uma especialidade que a loja não tem.",
+    "A espiral pode ler como caracol, pirulito ou rolinho de canela se as proporções não forem certas.",
+    "É o caminho mais distante da história da avó: diferencia, mas conta menos."
+   ],
+   "notas": {
+    "simples": 4,
+    "apropriado": 3,
+    "distinto": 5,
+    "uma_cor": 5,
+    "legivel_pequeno": 5,
+    "escalavel": 5,
+    "atemporal": 4,
+    "sem_cliche": 4,
+    "vira_sistema": 5
+   },
+   "prompts": {
+    "generico": "Logo design for \"Casa Iaiá\", a symbol with name: the front cross-section of a rolled cake, a cream circle with a thick three-turn spiral winding to the center, placed left of the name. Friendly rounded humanist sans-serif, medium-bold weight, comfortable spacing. Colors: guava red #D2553F, cream #F5E3C3, toasted brown #6B3A26, cassava yellow #F2C14E. Flat vector, geometric, minimal. Centered, solid white background, clean scalable shapes, works in one color, no gradients, no 3D, no mockup, no extra text.",
+    "ideogram": {
+     "prompt": "A cheerful, geometric symbol: the cross-section of a rolled cake seen from the front, a perfect circle of cream sponge with a thick guava red spiral of three even turns winding to the center, outlined in toasted brown. Bold, simple, compact, readable at small sizes. A standalone symbol, centered with generous empty space around it. The background is plain solid white, giving the mark a warm, joyful, homemade look. Flat vector graphic design.",
+     "negative_prompt": "purple, lilac, violet, lavender, magenta, roxo, lilás, violeta, lavanda, cupcake, chef hat, chapéu de chef, whisk, rolling pin, cherry, dripping icing, pink and gold, snail, lollipop, cinnamon roll, text, letters, typography, gradient, 3D render, photorealistic, mockup, extra text, watermark",
+     "style": "Design",
+     "magic_prompt": "Off",
+     "aspect_ratio": "1:1",
+     "color_palette": [
+      "#D2553F",
+      "#F5E3C3",
+      "#6B3A26",
+      "#F2C14E"
+     ],
+     "fundo": "solid white",
+     "variacao_so_simbolo": null,
+     "variacao_com_nome": "A cheerful, geometric logo design for the brand \"Casa Iaiá\", featuring a rolled-cake cross-section: a cream circle with a thick guava red three-turn spiral, outlined in toasted brown, on the left. The text \"Casa Iaiá\" is written in a friendly rounded humanist sans-serif, medium-bold weight, in toasted brown, positioned to the right of the symbol. Only the brand name as text. The background is plain solid white, giving the logo a warm, joyful look. Flat vector graphic design.",
+     "alerta_texto": "\"Iaiá\" tem acento agudo no último \"a\". Em sans arredondada o Ideogram costuma omitir o acento ou colar o acento no \"i\". Gere a espiral e componha o nome no Figma."
+    }
+   }
+  },
+  {
+   "id": "C",
+   "nome": "A letra da Iaiá",
+   "papel": "ideia_do_cliente",
+   "ideia": "O nome escrito com a letra da avó, tirada do caderno onde ela anotava as receitas.",
+   "forma": "Logotipo manuscrito, levemente inclinado, com letras ligadas e traço de caneta monolinha de peso médio (engrossado em relação ao original para aguentar a fachada). O acento do 'á' é um risco curto e vivo em terracota, com um sublinhado curto de caneta embaixo do nome.",
+   "tipo_de_logo": "logotipo",
+   "paleta": [
+    {
+     "hex": "#4A2C21",
+     "nome": "tinta marrom",
+     "papel": "principal"
+    },
+    {
+     "hex": "#C4552D",
+     "nome": "terracota",
+     "papel": "destaque"
+    },
+    {
+     "hex": "#F6E7D0",
+     "nome": "creme de papel",
+     "papel": "neutro"
+    }
+   ],
+   "versao_uma_cor": "Tudo em tinta marrom, incluindo o acento. O traço monolinha não depende de cor para funcionar.",
+   "tipografia": {
+    "descricao": "Letra real da avó, vetorizada a partir de fotos do caderno e redesenhada com peso médio. Para textos de apoio, serifa suave de estilo antigo.",
+    "sugestoes": [
+     "Caveat (só como rascunho até chegarem as fotos do caderno)",
+     "Fraunces (apoio)"
+    ]
+   },
+   "sistema": "O acento terracota com o sublinhado vira assinatura solta em posts e embalagens. O papel pautado do caderno vira fundo de posts e cartão (o cartão pode ser uma ficha de receita). A etiqueta de encomenda 'feito hoje para ___' escrita à mão prova o 'feito no dia'. Para o avatar, 'Iaiá' sozinho na letra dela dentro do círculo.",
+   "justificativa": [
+    {
+     "argumento": "É a ideia da própria cliente: a letra da avó no caderno de receitas.",
+     "chave": "ideia"
+    },
+    {
+     "argumento": "A avó ensinou as receitas; a letra dela é a assinatura da origem.",
+     "chave": "significado"
+    },
+    {
+     "argumento": "As receitas da avó são o diferencial.",
+     "chave": "diferente"
+    },
+    {
+     "argumento": "A logo atual 'parece de qualquer loja'; uma letra real não existe em nenhum outro lugar.",
+     "chave": "logo_antiga"
+    },
+    {
+     "argumento": "'Acolhedora' e 'Tradicional', com o gesto de mão atendendo 'Artística'.",
+     "chave": "personalidade"
+    }
+   ],
+   "riscos": [
+    "Depende de existir o caderno e de a letra ser legível; material veio vazio.",
+    "Letra de mão ligada perde leitura na fachada a distância e no avatar se não for engrossada e simplificada.",
+    "Mal resolvido, vira 'mais um script de doceria', justamente o código do @docesexemplo1."
+   ],
+   "notas": {
+    "simples": 4,
+    "apropriado": 5,
+    "distinto": 4,
+    "uma_cor": 5,
+    "legivel_pequeno": 2,
+    "escalavel": 3,
+    "atemporal": 4,
+    "sem_cliche": 4,
+    "vira_sistema": 3
+   },
+   "prompts": {
+    "generico": "Logo design for \"Casa Iaiá\", a handwritten wordmark based on a grandmother's recipe notebook handwriting: confident medium-weight monoline pen strokes, gently slanted, connected letters, the accent on the final letter drawn as a short lively terracotta pen flick, a small underline swash beneath. Colors: ink brown #4A2C21, terracotta #C4552D, paper cream #F6E7D0. Flat vector, handcrafted, minimal. Centered, solid white background, clean scalable shapes, works in one color, no gradients, no 3D, no mockup, no extra text.",
+    "ideogram": {
+     "prompt": "A warm, handcrafted graphic element: a short, lively fountain-pen flick shaped like an acute accent in terracotta, and beneath it a single flowing ink brown underline swash with a small loop at the start, both drawn with the confident, slightly irregular medium-weight stroke of a handwritten family recipe notebook. A standalone mark, centered with generous empty space around it. The background is plain solid white, giving the mark a nostalgic, affectionate, cheerful look. Flat vector graphic design.",
+     "negative_prompt": "purple, lilac, violet, lavender, magenta, roxo, lilás, violeta, lavanda, cupcake, chef hat, chapéu de chef, whisk, rolling pin, cherry, dripping icing, pink and gold, thin calligraphy, text, letters, words, typography, gradient, 3D render, photorealistic, mockup, extra text, watermark",
+     "style": "Design",
+     "magic_prompt": "Off",
+     "aspect_ratio": "1:1",
+     "color_palette": [
+      "#4A2C21",
+      "#C4552D",
+      "#F6E7D0"
+     ],
+     "fundo": "solid white",
+     "variacao_so_simbolo": null,
+     "variacao_com_nome": "A warm, handcrafted logo design for the brand \"Casa Iaiá\". The text \"Casa Iaiá\" is written in a flowing handwritten script with confident medium-weight monoline pen strokes, gently slanted, like a grandmother's recipe notebook, in ink brown. The accent on the final letter is a short lively terracotta pen flick, with a small underline swash beneath the name. Only the brand name as text, centered. The background is plain solid white, giving the logo a nostalgic, cheerful look. Flat vector graphic design.",
+     "alerta_texto": "\"Iaiá\" tem acento agudo no último \"a\", e em script o risco é maior: o Ideogram pode sumir com o acento, juntar o \"i\" e o \"á\" ou inventar letras. Essa variação serve só como referência de clima; o logotipo final sai da letra real da avó, vetorizada no Figma/Illustrator."
+    }
+   }
+  }
+ ],
+ "recomendacao": {
+  "caminho": "C",
+  "por_que": "É a ideia da cliente, sai direto do significado e é a única coisa que concorrente nenhum pode copiar, desde que existam fotos do caderno. Sem elas, o A é o mais seguro."
+ },
+ "suposicoes": [
+  {
+   "o_que": "A loja fica no Rio Vermelho.",
+   "motivo": "O significado diz que a casa da avó era no Rio Vermelho e o campo final diz que a loja será na garagem dessa casa. Não uso isso para sustentar caminho.",
+   "confianca": "media"
+  },
+  {
+   "o_que": "O caderno de receitas ainda existe e dá para fotografar.",
+   "motivo": "A ideia menciona o caderno, mas o campo material veio vazio.",
+   "confianca": "baixa"
+  },
+  {
+   "o_que": "Códigos da categoria além dos citados: script fino, cupcake, glacê, pastel.",
+   "motivo": "Convenção de docerias; os links não foram abertos.",
+   "confianca": "media"
+  },
+  {
+   "o_que": "Um MEI com ticket de R$ 120 a 350 precisa de ícone forte e reprodução barata (1 a 2 cores), mais do que de sofisticação.",
+   "motivo": "Cruzamento de porte e poder (Passo 4).",
+   "confianca": "media"
+  },
+  {
+   "o_que": "Na Natura, o que ela valoriza são só as cores quentes, não a estética da marca.",
+   "motivo": "Foi o que a cliente escreveu no campo admira.",
+   "confianca": "alta"
+  }
+ ],
+ "lacunas": [
+  {
+   "o_que_falta": "Fotos do caderno de receitas (material vazio).",
+   "impacto": "alto",
+   "muda_caminho": [
+    "C"
+   ]
+  },
+  {
+   "o_que_falta": "Fachada: tamanho da placa, cor do portão ou muro e como a garagem é vista da rua.",
+   "impacto": "medio",
+   "muda_caminho": [
+    "A",
+    "C"
+   ]
+  },
+  {
+   "o_que_falta": "'Artística' e 'Simples' marcadas juntas, sem desempate.",
+   "impacto": "medio",
+   "muda_caminho": [
+    "A",
+    "B",
+    "C"
+   ]
+  },
+  {
+   "o_que_falta": "Posição sobre rosa: não está proibido, mas é o código da concorrência e o vermelho-goiaba encosta nele.",
+   "impacto": "medio",
+   "muda_caminho": [
+    "B"
+   ]
+  },
+  {
+   "o_que_falta": "Se o slogan 'Doce de casa.' faz parte fixa da assinatura.",
+   "impacto": "baixo",
+   "muda_caminho": [
+    "A"
+   ]
+  },
+  {
+   "o_que_falta": "Valores e missão vazios.",
+   "impacto": "baixo",
+   "muda_caminho": []
+  }
+ ],
+ "perguntas_ao_cliente": [
+  "Você ainda tem o caderno de receitas da sua avó? Consegue mandar fotos de 2 ou 3 páginas, com boa luz?",
+  "Pode mandar uma foto da frente da casa, com a garagem onde vai ser a loja?",
+  "A logo vai ficar grande na fachada. Prefere uma letra mais firme, que se leia de longe, ou mais fininha?",
+  "Você marcou 'Artística' e 'Simples'. Se tivesse que escolher só uma para a logo, qual seria?",
+  "Rosa: você gosta ou prefere fugir, já que a concorrência usa muito?",
+  "O 'Doce de casa.' precisa aparecer sempre junto da logo, ou só às vezes?"
+ ],
+ "olhar_antes_de_desenhar": [
+  "@casaiaia.doces: cor real dos bolos nas fotos (a paleta tem que conversar com o produto) e o que as clientes já reconhecem.",
+  "@docesexemplo1: confirmar o rosa e dourado e o tipo de letra, para o zag ser real.",
+  "@confeitariaexemplo: ver como o chapéu de chef é usado e se há outros ícones a evitar.",
+  "@padariaexemplo: o que dá o ar de 'antiga e simples' (serifa? selo? cor chapada?). Tirar o princípio, não o estilo.",
+  "Fotos do caderno, quando chegarem: pegar as letras C, a, s, i e á da própria avó, se aparecerem."
+ ]
+}

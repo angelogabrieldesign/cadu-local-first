@@ -1,0 +1,49 @@
+# ══════════════════════════════════════════════════════════════
+#  DADOS DO SEU NEGÓCIO: NUNCA VERSIONAR
+#  Histórico de git não se apaga. Um arquivo commitado por engano
+#  continua recuperável mesmo depois de removido.
+#  A base mora fora daqui, na pasta de aplicativos do sistema.
+# ══════════════════════════════════════════════════════════════
+/dados/
+/backups/
+base.json
+*.csv
+*.pdf
+Proposta-*.html
+
+# A sua marca: nome, documento, Pix e WhatsApp.
+/marca.local.json
+
+# A sua conta da Cloudflare.
+/wrangler.jsonc
+/wrangler.toml
+.wrangler/
+.dev.vars
+
+# Imagens suas e de clientes, que o app grava aqui para a página mostrar.
+/site/aprovacao/
+/site/apresentacao/
+/site/img/*
+!/site/img/fundo-grade-claro.png
+!/site/img/fundo-topografico.png
+!/site/img/linha-vertical.png
+!/site/img/topo-recorte.png
+
+# Segredos
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+google*.json
+client_secret*.json
+credentials*.json
+token*.json
+
+# Sem barra no fim: vale também quando node_modules é um atalho.
+node_modules
+*.log
+.DS_Store
+dist/
+out/
