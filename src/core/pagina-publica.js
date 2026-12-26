@@ -118,8 +118,11 @@ function privacidade(marca) {
   <h2>Acesso ao Google</h2>
   <p>O aplicativo que uso pode se ligar ao Google Drive da <em>minha</em> conta para duas coisas: ler a transcrição das reuniões que eu gravo no Google Meet, e criar as pastas do projeto e guardar nelas os arquivos dele. Ele só altera o que ele mesmo criou. Nenhum dado do Google é usado para publicidade nem vendido. A autorização pode ser retirada a qualquer momento em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>.</p>
 
+  <h2>Uso de inteligência artificial</h2>
+  <p>Para me ajudar no trabalho, posso colar no Claude, um assistente da Anthropic, um texto montado pelo aplicativo com os dados do atendimento: nome, empresa, cidade e Instagram, o que você respondeu no briefing, as propostas e contratos com os valores, o andamento do projeto, as minhas notas e as anotações e transcrições das nossas reuniões. Numa pergunta sobre a minha operação, o texto também pode incluir nomes e andamento de projetos, demandas, equipe e pendências comerciais. O aplicativo só monta e copia o texto. Nada vai para a IA sozinho: sou eu que colo, quando preciso. Se você não quiser isso, me avise.</p>
+
   <h2>Com quem eu compartilho</h2>
-  <p>Só com o que o trabalho precisa para existir: a Cloudflare hospeda as páginas, o Google guarda as pastas do projeto, e o WhatsApp entrega as mensagens que você me manda. Não vendo e não cedo dados para publicidade.</p>
+  <p>Só com o que o trabalho precisa para existir: a Cloudflare hospeda as páginas, o Google guarda as pastas do projeto, o WhatsApp entrega as mensagens que você me manda, e o Claude, da Anthropic, recebe o texto que eu colar nele. Não vendo e não cedo dados para publicidade.</p>
 
   <h2>Seus direitos</h2>
   <p>Você pode pedir para ver, corrigir ou apagar o que eu tenho sobre você. É só me chamar no WhatsApp; faço em até 7 dias.</p>

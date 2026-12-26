@@ -106,8 +106,8 @@ npx wrangler kv namespace create PROPOSTAS
 5. Publique uma proposta de teste, abra o link no celular dela e confira o botão de aceite.
 
 O Worker recebe a `marca.local.json` junto do código. Mudou a marca, faça o deploy outra vez.
-A página `/privacidade` cita Cloudflare, Google e WhatsApp. Se ela for colar briefing ou conversa de cliente numa IA
-("Perguntar ao Claude"), avise que isso precisa entrar no texto, em `src/core/pagina-publica.js`.
+A página `/privacidade` cita Cloudflare, Google, WhatsApp e o Claude ("Perguntar ao Claude" copia dados do cliente para a
+pessoa colar na IA). Se ela usar outra IA, ou nenhuma, ajuste o texto em `src/core/pagina-publica.js`.
 O que vai para a Cloudflare: a proposta, o briefing ou a arte publicada, a resposta do cliente e a contagem
 de aberturas. Com o D1 ligado, também um código gerado do endereço de internet de quem envia resposta, apagado
 na primeira resposta que chegar depois de um dia, para frear envios repetidos.
