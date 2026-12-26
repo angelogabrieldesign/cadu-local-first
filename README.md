@@ -25,7 +25,20 @@ Não tem conta, assinatura nem servidor do autor. Os dados são um arquivo seu.
 - **Calendário de posts, portfólio e apresentação de identidade.**
 
 Para animar uma logo, use o [Gorro](https://angelogabrieldesigner.com.br/animador-de-logo/): é grátis e funciona no
-navegador. O menu do app leva até ele.
+navegador. O menu do app leva até ele, em **Animar no Gorro**.
+
+### Onde fica cada coisa
+
+| Menu | O que tem |
+|---|---|
+| **Hoje** | quem pede resposta, as tarefas do dia e as atrasadas |
+| **Projetos** | projetos, tarefas e equipe. Dentro de cada projeto: cliente, briefing, referências, arquivos e histórico |
+| **Calendário** | a semana de posts e as artes prontas |
+| **Propostas** e **Clientes** | as listas e a ficha de cada um |
+| **Operação** | sete abas: Resumo, Mensais, Portfólio, Apresentações, Briefings, Documentos e Serviços |
+| **Ajustes** | Sua marca, Dados e backup, Contas ligadas e O app |
+
+**Buscar em tudo** (⌘K ou Ctrl+K) acha projeto, cliente, proposta, tela e botão.
 
 ## O que vem desligado
 
@@ -63,7 +76,7 @@ cp marca.exemplo.json marca.local.json
 ```
 
 No Windows, `copy marca.exemplo.json marca.local.json`. Preencha, feche e abra o app. Esse arquivo
-fica fora do git.
+fica fora do git. Em **Ajustes**, a aba **Sua marca** mostra o que está preenchido e o que falta; ela só mostra, não edita.
 
 ## Onde ficam os seus dados
 

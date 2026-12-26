@@ -23,10 +23,13 @@ Module._load = function (pedido, ...resto) {
     trocado = true;
     modulo.shell.openExternal = async (url) => { anotar('link', url); };
     modulo.shell.openPath = async (arquivo) => { anotar('arquivo', arquivo); return ''; };
+    modulo.shell.showItemInFolder = (arquivo) => { anotar('pasta', arquivo); };
     modulo.clipboard.writeText = (texto) => { anotar('copiado', texto); };
     let janelas = 0;
     modulo.app.on('browser-window-created', (_e, w) => {
       if ((janelas += 1) === 1) return;
+      // A janela sem tela é a que imprime o PDF: ela trabalha de verdade.
+      if (w.webContents.isOffscreen()) return;
       w.hide();
       w.webContents.once('did-finish-load', () => { anotar('janela', new URL(w.webContents.getURL()).pathname); w.destroy(); });
     });

@@ -358,6 +358,9 @@ test('AC8: projeto briefing / briefings, briefing ligar / --desligar e briefing 
   assert.equal(cli(dir, ['briefing', 'ligar', 'b2']).ok, false, 'sem --projeto nem --desligar: uso');
 });
 
+/** As peças que toda tela usa, recortadas de verdade. */
+const PECAS = [['const situacao = ', ';\n'], ['const grupo = ', ';\n'], ['const emLinhas = ', ';\n'], ['const nomeLink = ', ';\n'], ['const plural = ', ';\n'], ['function situacaoDoBriefing(', '\n}\n']];
+
 function montarSecao() {
   const fonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'render', 'app.js'), 'utf8');
   const recorte = (ini, fim) => {
@@ -397,7 +400,8 @@ function montarSecao() {
   const vistos = [];
   const codigo = [
     recorte('function h(', '\n}\n'),
-    'const dataCurta = (d) => d;',
+    'const diaEMes = (d) => d;',
+    ...PECAS.map(([ini, fim]) => recorte(ini, fim)), recorte('const mandarBriefing = ', '`));\n'),
     recorte('// SEÇÃO BRIEFINGS DO PROJETO', '// FIM DA SEÇÃO BRIEFINGS DO PROJETO'),
     'return secaoBriefingsDoProjeto;',
   ].join('\n');
@@ -417,10 +421,11 @@ test('AC5: a seção Briefings — texto do cliente como texto, botões nos cana
       { id: 'b1', servicoNome: malicioso, estado: 'respondido', rotuloEstado: 'Respondido', criadoEm: '2026-09-29', respondidoEm: '2026-09-30T12:00', respostas: { a: 1 }, faltando: [], link: 'https://x/b/abc' },
       { id: 'b2', servicoNome: 'Site', estado: 'rascunho', rotuloEstado: 'Rascunho', criadoEm: '2026-09-30', respondidoEm: null, respostas: null, faltando: [], link: null, ambiguo: true },
     ],
-    briefingsParaLigar: [{ id: 'b7', servicoNome: 'Landing page', rotuloEstado: 'Enviado', projetoId: null }],
+    briefingsParaLigar: [{ id: 'b7', servicoNome: 'Landing page', estado: 'enviado', rotuloEstado: 'Enviado', projetoId: null }],
   };
   const el = secao(p, [{ id: 'site', nome: 'Site' }]);
-  assert.match(el.textContent, /Briefings \(2\)/);
+  assert.deepEqual(el.achar((x) => x.tagName === 'H2').map((x) => x.textContent), ['Briefings2Novo briefing', 'Outros briefings deste cliente']);
+  assert.deepEqual(el.achar((x) => String(x.className).startsWith('situacao')).map((x) => x.textContent), ['Respondido', 'Fora do ar', 'Esperando resposta']);
   assert.ok(el.textContent.includes(malicioso), 'o texto aparece como texto');
   assert.equal(el.achar((x) => x.tagName === 'IMG').length, 0, 'e não vira elemento');
   const botoes = el.achar((x) => x.tagName === 'BUTTON');
@@ -655,15 +660,16 @@ test('QA L-5: na tela Briefings, o botão do projeto abre o projeto', async () =
     semBriefing: [],
   };
   const abertos = [];
-  const tela = new Function('document', 'Node', 'icone', 'chamar', 'executar', 'recarregar', 'botaoApagar', 'abrirProjeto', 'cabeca', 'CLASSE_BRIEFING', 'verRespostas', 'verRoteiro',
-    [recorte('function h(', '\n}\n'), recorte('// CARTÃO DO BRIEFING', '// FIM DO CARTÃO DO BRIEFING'), recorte('async function telaBriefing', '\n}\n'), 'return telaBriefing;'].join('\n'))(
-    document, No, () => null, async () => dados, async () => {}, () => {}, () => null, (id) => abertos.push(id), () => null, {}, () => {}, () => {});
+  const tela = new Function('document', 'Node', 'icone', 'chamar', 'executar', 'recarregar', 'botaoApagar', 'abrirProjeto', 'cabeca', 'verRespostas', 'verRoteiro',
+    [recorte('function h(', '\n}\n'), ...PECAS.map(([ini, fim]) => recorte(ini, fim)), recorte('// LINHA DO BRIEFING', '// FIM DA LINHA DO BRIEFING'), recorte('async function telaBriefing', '\n}\n'), 'return telaBriefing;'].join('\n'))(
+    document, No, () => null, async () => dados, async () => {}, () => {}, () => null, (id) => abertos.push(id), () => null, () => {}, () => {});
   const el = await tela();
-  assert.match(el.textContent, /Projeto: Casa Iaiá ↗/);
-  const botao = el.achar((x) => x.tagName === 'BUTTON' && x.textContent === 'Projeto: Casa Iaiá ↗')[0];
+  const botao = el.achar((x) => x.tagName === 'BUTTON' && x.textContent === 'Casa Iaiá')[0];
   assert.ok(botao, 'o atalho existe');
-  botao.ouvintes.click();
+  let parou = false;
+  botao.ouvintes.click({ stopPropagation() { parou = true; } });
   assert.deepEqual(abertos, ['pj4']);
+  assert.ok(parou, 'a linha de baixo não abre junto');
 });
 
 const MAU = '<img src=x onerror="alert(1)">';
@@ -727,7 +733,7 @@ function janela(pedacos, retorno, extras = {}) {
   const base = {
     document, Node: No, icone: () => null, chamar: async (c, d) => { chamadas.push([c, d]); return {}; }, executar: async (_b, fn) => fn(),
     recarregar: () => {}, confirmarNaTela: () => true, abrirGaveta: () => {}, verRespostas: () => {}, abrirProjeto: () => {},
-    dataCurta: (d) => d, CLASSE_BRIEFING: { respondido: 'verde' }, botaoApagar: () => null,
+    diaEMes: (d) => d, botaoApagar: () => null,
     ...(typeof extras === 'function' ? extras({ document }) : extras),
   };
   const nomes = Object.keys(base);
@@ -765,35 +771,53 @@ test('AC 11: o bloco das respostas — seções, rótulo e resposta, etiquetas, 
   assert.deepEqual(chamadas.pop(), ['copiar', { texto: v.texto }]);
 });
 
-test('AC 11: o cartão do briefing — duas faixas, uma ação por botão, projeto como link, lixeira com tooltip', async () => {
+test('AC 11: a linha do briefing leva ao próximo passo, e a ficha tem todas as ações dele', async () => {
   const apagar = [];
   const abertos = [];
-  const { fn: cartao, chamadas } = janela([LINKS, ['// CARTÃO DO BRIEFING', '// FIM DO CARTÃO DO BRIEFING']], 'cartaoDoBriefing', ({ document }) => ({
-    botaoApagar: (...a) => { apagar.push(a); return Object.assign(document.createElement('button'), { className: 'icone apagar' }); },
-    abrirProjeto: (id) => abertos.push(id),
-  }));
+  const respostas = [];
+  const fichas = [];
   const b = {
-    id: 'b1', estado: 'respondido', cliente: { nome: MAU, empresa: 'Lume' }, servicoNome: 'Identidade Completa', propostaNumero: '2026-002', faltando: [], respostas: { a: 1 },
-    link: 'https://x/b/abc', projetos: [{ id: 'pj2', nome: 'Identidade visual — Lume' }],
+    id: 'b1', estado: 'respondido', respondidoEm: '2026-09-30T12:00', cliente: { nome: MAU, empresa: 'Lume' }, servicoNome: 'Identidade Completa', propostaNumero: '2026-002', faltando: [], respostas: { a: 1 },
+    link: 'https://x/b/abc', publicacao: { publicadaEm: '2026-09-28T10:00' }, projetos: [{ id: 'pj2', nome: 'Identidade visual, Lume' }],
   };
-  const el = cartao(b, { respondido: 'Respondido' }, 0);
-  assert.equal(el.className, 'cartao-briefing');
-  assert.deepEqual(el.filhos.map((x) => x.className), ['cb-topo', 'cb-acoes']);
-  const [topo, acoes] = el.filhos;
-  assert.deepEqual(topo.filhos.map((x) => x.className), ['cb-quem', 'cb-etiquetas']);
-  assert.equal(topo.filhos[0].filhos[0].textContent, MAU, 'nome escapado, em destaque');
-  assert.equal(topo.filhos[0].filhos[1].textContent, 'Lume · Identidade Completa · proposta 2026-002', 'uma linha só');
-  assert.deepEqual(topo.filhos[1].filhos.map((x) => x.textContent), ['Respondido']);
-  const botoes = acoes.filhos[0].filhos;
-  assert.deepEqual(botoes.map((x) => [x.textContent, x.className]), [['Ver respostas', 'botao pequeno'], ['Copiar link', 'botao pequeno secundario']]);
-  assert.equal(acoes.filhos[1].className, 'icone apagar', 'a lixeira à direita, fora da fila de ações');
-  assert.equal(apagar[0][0], 'este briefing');
-  assert.equal(apagar[0][4].soIcone, true);
-  const projeto = topo.achar((x) => x.className === 'link-projeto')[0];
-  assert.equal(projeto.textContent, 'Projeto: Identidade visual — Lume ↗');
-  await projeto.clicar();
+  const outros = [
+    { ...b, id: 'b2', estado: 'rascunho', respondidoEm: null, respostas: null, link: null, publicacao: null, propostaNumero: null, projetos: [] },
+    { ...b, id: 'b3', estado: 'enviado', respondidoEm: null, respostas: null },
+    { ...b, id: 'b4', estado: 'incompleto', faltando: ['x', 'y'] },
+  ];
+  const chamadas = [];
+  const { fn } = janela([...PECAS, ['const mandarBriefing = ', '`));\n'], ['const publicarBriefing = ', "');\n"], ['// LINHA DO BRIEFING', '// FIM DA LINHA DO BRIEFING'], ['// FICHA DO BRIEFING', '// FIM DA FICHA DO BRIEFING']], '{ linhaDoBriefing, abrirBriefing }', ({ document }) => ({
+    chamar: async (c, d) => { chamadas.push([c, d]); return c === 'briefings' ? { lista: [b, ...outros] } : c === 'briefingMandar' ? { whatsapp: 'https://wa.me/55?text=oi', cliente: 'Iara' } : { url: 'https://x/b/novo' }; },
+    botaoApagar: (...a) => { apagar.push(a); return document.createElement('button'); },
+    abrirProjeto: (id) => abertos.push(id), verRespostas: (x) => respostas.push(x.id), abrirGaveta: (g) => fichas.push(g),
+    guardarFicha: () => () => {}, fichaAberta: () => false, fecharGaveta: () => {}, abrirProposta: () => {}, aviso: () => {},
+  }));
+  const botoesDe = (el) => el.achar((x) => x.tagName === 'BUTTON');
+  const passo = (x) => botoesDe(fn.linhaDoBriefing(x)).at(-1);
+
+  const linha = fn.linhaDoBriefing(b);
+  assert.deepEqual(linha.filhos.map((x) => x.textContent), [`${MAU}Lume · Identidade Completa`, 'Respondido', 'Identidade visual, Lume', 'Ver respostas'], 'nome escapado, serviço, situação, projeto e o passo');
+  await linha.achar((x) => x.textContent === 'Identidade visual, Lume' && x.tagName === 'BUTTON')[0].clicar();
   assert.deepEqual(abertos, ['pj2']);
-  await botoes[1].clicar();
+  assert.deepEqual([b, ...outros].map((x) => [fn.linhaDoBriefing(x).filhos[1].textContent, passo(x).textContent]), [['Respondido', 'Ver respostas'], ['Fora do ar', 'Pôr no ar'], ['Esperando resposta', 'Mandar'], ['Faltam 2 respostas', 'Ver respostas']]);
+  await passo(b).clicar();
+  assert.deepEqual(respostas, ['b1']);
+  await passo(outros[0]).clicar();
+  assert.deepEqual(chamadas.splice(0), [['briefingPublicar', { id: 'b2' }], ['copiar', { texto: 'https://x/b/novo' }]], 'pôr no ar já copia o link');
+  await passo(outros[1]).clicar();
+  assert.deepEqual(chamadas.splice(0), [['briefingMandar', { id: 'b3' }], ['abrirLink', { url: 'https://wa.me/55?text=oi' }]]);
+
+  // a ficha: cada situação com as suas ações, e o apagar avisando das respostas
+  const acoes = async (id) => { fichas.length = 0; await fn.abrirBriefing(id); return fichas[0].miolo[1].filhos; };
+  assert.deepEqual((await acoes('b1')).map((x) => x.textContent), ['Ver respostas', 'Copiar link']);
+  assert.deepEqual((await acoes('b2')).map((x) => x.textContent), ['Pôr no ar', 'Mandar no WhatsApp']);
+  assert.deepEqual((await acoes('b3')).map((x) => x.textContent), ['Mandar no WhatsApp', 'Copiar link']);
+  assert.equal(fichas[0].pe, null, 'no ar não se apaga: o núcleo recusa');
+  assert.equal(apagar.length, 1);
+  assert.deepEqual(apagar[0].slice(0, 3), ['este briefing', 'briefingApagar', { id: 'b2' }]);
+  assert.match(apagar[0][4].pergunta, /respostas que ele já mandou somem junto/);
+  chamadas.length = 0;
+  await (await acoes('b1'))[1].clicar();
   assert.deepEqual(chamadas.pop(), ['copiar', { texto: 'https://x/b/abc' }]);
   // a lixeira de verdade: só ícone, com o verbo no tooltip
   const fonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'render', 'app.js'), 'utf8');

@@ -60,7 +60,8 @@ Copie `marca.exemplo.json` para `marca.local.json` e preencha com as respostas.
 | `contasBloqueadas` | domínios de e-mail em que nada pode ser publicado por engano |
 
 A foto entra com `npm run cli -- perfil foto caminho/da/foto.png` e depois
-`"foto": "img/foto-perfil.png"`. Feche e abra o app para a marca valer.
+`"foto": "img/foto-perfil.png"`. Feche e abra o app para a marca valer. Confira em **Ajustes**, na aba **Sua marca**: o que
+falta aparece como "Em branco". Ali só se confere; a edição é neste arquivo.
 
 ## 4. Serviços e portfólio
 
@@ -69,6 +70,8 @@ npm run cli -- servico novo --nome "Landing page" --preco 1800 --prazo 15 --incl
 npm run cli -- servico lista
 npm run cli -- portfolio novo --nome "Projeto" --imagem caminho/arte.jpg
 ```
+
+Na janela, os dois ficam em **Operação**, nas abas **Serviços** e **Portfólio**.
 
 Só entra no portfólio trabalho que ela pode mostrar. Pergunte.
 
@@ -130,7 +133,7 @@ OAuth: ela cria o próprio.
 3. Em Credenciais, crie **ID do cliente OAuth → App para computador**.
 4. Ela roda, no terminal dela: `npm run cli -- google conectar --id <ID>`. O segredo é pedido em seguida, sem aparecer na tela.
 
-O token fica só na pasta de dados.
+O token fica só na pasta de dados. Depois do primeiro acesso, ela reconecta em **Ajustes**, na aba **Contas ligadas**.
 
 ## 8. Dois computadores (opcional)
 
@@ -140,7 +143,7 @@ Precisa do passo 6 com D1 e R2 (os comandos estão no `wrangler.example.jsonc`).
 
 1. No primeiro computador: `npm run cli -- sync ligar`. Ele mostra o segredo do Worker.
 2. `npx wrangler secret put SYNC_TOKEN`, e cola o segredo.
-3. `npm run cli -- sync chave` mostra a chave, que ela cola no segundo computador, em Ajustes.
+3. `npm run cli -- sync chave` mostra a chave, que ela cola no segundo computador, em **Ajustes**, na aba **Contas ligadas**.
 
 A base vai cifrada: o servidor não lê. Quem perde a chave perde a cópia do servidor, não a do
 computador.

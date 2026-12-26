@@ -151,7 +151,7 @@ test('re-QA N-1: o publicar devolve as retidas (CLI e tela avisam)', async () =>
   assert.deepEqual(r.retidas.map((x) => x.titulo), ['Logo principal']);
   assert.doesNotMatch(JSON.stringify(subidos), VAZA);
   const fonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'render', 'app.js'), 'utf8');
-  assert.match(fonte, /if \(r\.retidas && r\.retidas\.length\) aviso\(`Na página do cliente: \$\{r\.retidas\.map\(\(x\) => `\$\{x\.titulo\} — \$\{x\.motivo\}`\)/);
+  assert.match(fonte, /if \(r\.retidas && r\.retidas\.length\) aviso\(`Na página do cliente: \$\{r\.retidas\.map\(\(x\) => `\$\{x\.titulo\}, \$\{x\.motivo\}`\)/);
 });
 
 test('re-QA N-1 (a): início frouxo — caixa, sem data, sem travessão; o texto dele acima e abaixo fica', () => {

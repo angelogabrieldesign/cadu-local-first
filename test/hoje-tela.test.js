@@ -29,7 +29,7 @@ function janela() {
     trecho('const situacao =', '/** Título, uma contagem'),
     trecho('const nomeLink =', 'const numerosEmFila'),
     trecho('const MESES =', 'const hojeISO'),
-    trecho('function prazoFalado(', 'const dataLonga'),
+    trecho('function prazoFalado(', 'const quando'),
     trecho('const chaveDaConversa =', 'function blocoAgora('),
     'return { prazoFalado, situacaoDaTarefa, linhaDaTarefa, tituloDaConversa, chaveDaConversa };',
   ].join('\n');

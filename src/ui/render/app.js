@@ -33,11 +33,11 @@ const ICONES = {
   abrir: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   lista: 'M4 7h16M4 12h16M4 17h16',
   engrenagem: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z',
-  grade: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   fechar: 'M6 6l12 12M18 6 6 18',
   voltar: 'M15 18l-6-6 6-6',
   check: 'M4 12.5l5 5L20 6.5',
   subir: 'M12 19V5M5 12l7-7 7 7',
+  descer: 'M12 5v14M5 12l7 7 7-7',
   esquerda: 'M15 18l-6-6 6-6',
   direita: 'M9 18l6-6-6-6',
   relogio: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
@@ -70,7 +70,7 @@ const grupo = (titulo, conteudo, { conta = null, fim = null } = {}) =>
 /** Cada item é a lista de partes de uma linha; `.estica` é a que cresce, `.fim` a do canto. */
 const emLinhas = (itens) => h('ul', { class: 'linhas' }, itens.map((partes) => h('li', { class: 'linha' }, partes)));
 
-const nomeLink = (texto, aoClicar) => h('button', { class: 'nome-link', onclick: aoClicar }, texto);
+const nomeLink = (texto, aoClicar) => h('button', { class: 'nome-link', dados: { foco: `nome-${texto}` }, onclick: aoClicar }, texto);
 
 const numerosEmFila = (pares) => h('div', { class: 'numeros' }, pares.map(([rotulo, valor]) => h('div', {}, h('span', {}, rotulo), h('strong', {}, valor))));
 
@@ -90,16 +90,34 @@ const seletor = (nome, opcoes, atual, aoEscolher) =>
     h('button', { class: valor === atual ? 'ativo' : '', 'aria-pressed': String(valor === atual), dados: { foco: `${nome}-${valor}` }, onclick: () => aoEscolher(valor) },
       rotulo, quantos === undefined ? null : h('b', {}, String(quantos)))));
 
+const focoEm = (raiz) => (raiz.contains(document.activeElement) ? document.activeElement.dataset.foco : null);
+function devolverFoco(raiz, foco) {
+  const novo = foco ? [...raiz.querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco) : null;
+  if (novo) novo.focus({ preventScroll: true });
+}
 /** Redesenha sem tirar o foco de quem usa o teclado: o elemento novo de mesmo `data-foco` o recebe. */
 function mantendoFoco(raiz, desenhar) {
-  const antes = raiz.contains(document.activeElement) ? document.activeElement.dataset.foco : null;
+  const antes = focoEm(raiz);
   desenhar();
-  const novo = antes ? [...raiz.querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === antes) : null;
-  if (novo) novo.focus({ preventScroll: true });
+  devolverFoco(raiz, antes);
 }
 
 /** O núcleo diz "demanda" e a tela diz "tarefa". O que está entre aspas é da pessoa e não muda. */
 const emTarefas = (texto) => String(texto ?? '').split(/("[^"]*")/).map((parte, i) => (i % 2 ? parte : parte.replace(/\b([Dd])emanda(s?)\b/g, (_, d, s) => `${d === 'D' ? 'T' : 't'}arefa${s}`))).join('');
+/**
+ * Frase do núcleo que vai para a tela: sai o comando de terminal, que serve à CLI, e o travessão vira
+ * dois-pontos (o primeiro) ou vírgula. O que está entre aspas é da pessoa e não muda.
+ */
+function emFala(texto) {
+  if (/conta do Google ainda não está conectada/.test(texto)) return 'A conta do Google ainda não está conectada. Conecte em Ajustes, na aba Contas ligadas.';
+  const semComando = String(texto ?? '').replace(/ — (rode|veja com): .*$/, '').replace(/(renove antes): proposta renovar \S+/, '$1');
+  let jaTem = /: /.test(semComando);
+  return emTarefas(semComando).split(/("[^"]*")/).map((parte, i) => (i % 2 ? parte : parte.replace(/\s+—\s+/g, () => {
+    const sinal = jaTem ? ', ' : ': ';
+    jaTem = true;
+    return sinal;
+  }))).join('');
+}
 
 /** Tela ou lista vazia. `pet`: parado (ainda não começou), feliz (está em dia), pensativo (não achei). */
 const nada = (pet, titulo, texto, ...acoes) =>
@@ -114,12 +132,12 @@ let MARCA_DO_APP = { nome: '', primeiroNome: '', instagram: '', instagramUrl: ''
 
 async function chamar(canal, dados) {
   const r = await window.design[canal](dados);
-  if (!r.ok) throw new Error(emTarefas(r.erro));
+  if (!r.ok) throw new Error(emFala(r.erro));
   return r.dados;
 }
 
 function aviso(texto, tipo = 'ok') {
-  const el = h('div', { class: `aviso ${tipo === 'erro' ? 'erro' : ''}` }, texto);
+  const el = h('div', { class: `aviso ${tipo === 'erro' ? 'erro' : ''}` }, tipo === 'erro' ? maiuscula(texto) : texto);
   document.getElementById('avisos').append(el);
   setTimeout(() => {
     el.classList.add('saindo');
@@ -207,7 +225,7 @@ function lerWhatsApp(el) {
   if (!d || d === '55') return '';
   while (d.length > 13 && d.startsWith('5555')) d = d.slice(2);
   if (!texto.startsWith('+') && (d.length === 10 || d.length === 11)) d = `55${d}`;
-  if (!((d.length === 12 || d.length === 13) && d.startsWith('55'))) throw new Error(`WhatsApp incompleto: "${texto}" — escreva +55, o DDD e o número`);
+  if (!((d.length === 12 || d.length === 13) && d.startsWith('55'))) throw new Error(`WhatsApp incompleto: "${texto}". Escreva +55, o DDD e o número.`);
   return `+55 ${d.slice(2, 4)} ${d.slice(4, -4)}-${d.slice(-4)}`;
 }
 
@@ -215,7 +233,7 @@ function botoesFollowup(f, ler = () => f.texto, tamanho = 'pequeno') {
   const copiar = h('button', { class: `botao ${tamanho} ${f.numero ? 'secundario' : ''}`, title: 'Copia a mensagem para colar no WhatsApp' }, icone('copiar'), 'Copiar mensagem');
   copiar.addEventListener('click', (e) => {
     e.stopPropagation();
-    executar(copiar, () => chamar('copiar', { texto: ler() }), 'Mensagem copiada — é só colar na conversa');
+    executar(copiar, () => chamar('copiar', { texto: ler() }), 'Mensagem copiada. É só colar na conversa.');
   });
   const zap = f.numero
     ? h('button', { class: `botao ${tamanho}`, title: 'Abre a conversa com a mensagem escrita' }, icone('chat'), 'Abrir no WhatsApp')
@@ -311,7 +329,6 @@ function prazoFalado(d, hoje) {
   return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : diaEMes(d);
 }
 const diaEMes = (d) => `${Number(d.slice(8, 10))} ${MESES[Number(d.slice(5, 7)) - 1].slice(0, 3)}`;
-const dataLonga = (d) => `${Number(d.slice(8, 10))} de ${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}`;
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const dinheiroDuplo = (v) => [v.unico ? real(v.unico) : '', v.mensal ? `${real(v.mensal)}/mês` : ''].filter(Boolean).join(' + ') || real(0);
 const faixaTexto = (p) => {
@@ -323,10 +340,6 @@ const faixaTexto = (p) => {
 const valorDaOpcao = (o) => (o.valor === null ? 'a consultar' : real(o.valor) + (o.recorrencia === 'mensal' ? '/mês' : ''));
 
 /** Um número no elemento, já no formato dele. */
-function contar(el, alvo, formato) {
-  el.textContent = formato(alvo);
-  return el;
-}
 
 let enderecoLocal = null;
 
@@ -335,6 +348,8 @@ let enderecoLocal = null;
 let aoFecharGaveta = null;
 /** A ficha de cima pode ter mudado o que a de baixo mostra: `aoVoltar` deixa a de baixo se atualizar. */
 let aoVoltarGaveta = null;
+/** Quem abriu a ficha: é para lá que o teclado volta quando ela fecha. */
+let quemAbriuFicha = null;
 /** As fichas que ficaram por baixo, da primeira à última: `{ ficha, classe, partes, rolagem, aoVoltar }`. */
 let fichasPorBaixo = [];
 
@@ -348,6 +363,19 @@ function fecharGaveta() {
   g.hidden = true;
   g.replaceChildren();
   document.getElementById('fundo-gaveta').hidden = true;
+  pararFundo(false);
+}
+
+/** Com a ficha aberta, o teclado e o leitor de tela ficam nela: o que está atrás para de responder. */
+function pararFundo(parado) {
+  for (const el of document.querySelectorAll('.lateral, #conteudo')) el.inert = parado;
+  if (parado) return;
+  const volta = quemAbriuFicha;
+  quemAbriuFicha = null;
+  if (volta && volta.isConnected) return volta.focus({ preventScroll: true });
+  // A tela de trás se redesenhou: vale o botão novo de mesmo nome e, sem ele, o começo da tela.
+  if (volta) devolverFoco(conteudo, volta.dataset.foco);
+  if (document.activeElement === document.body) conteudo.focus({ preventScroll: true });
 }
 
 /** Volta à ficha de baixo do jeito que ela estava; sem nenhuma, fecha. */
@@ -363,6 +391,7 @@ function voltarGaveta() {
   g.replaceChildren(...antes.partes);
   const miolo = g.querySelector('.miolo');
   if (miolo) miolo.scrollTop = antes.rolagem;
+  if (!g.contains(document.activeElement)) g.focus({ preventScroll: true });
   aoVoltarGaveta = antes.aoVoltar;
   if (aoVoltarGaveta) aoVoltarGaveta();
 }
@@ -602,6 +631,7 @@ const avisoDeRascunho = (r) =>
  */
 function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFechar = null, aoVoltar = null, chave = null }) {
   const g = document.getElementById('gaveta');
+  if (g.hidden) quemAbriuFicha = document.activeElement;
   const ficha = chave || `${rotulo || ''}|${titulo}`;
   const anterior = aoFecharGaveta;
   aoFecharGaveta = null;
@@ -631,6 +661,8 @@ function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFe
   document.getElementById('fundo-gaveta').hidden = false;
   aoFecharGaveta = aoFechar;
   aoVoltarGaveta = aoVoltar;
+  pararFundo(true);
+  if (!g.contains(document.activeElement)) g.focus({ preventScroll: true });
   return g;
 }
 
@@ -689,7 +721,8 @@ function filtrarComandos(lista, busca) {
   });
 }
 
-const nomeDoBotao = (b) => (b.textContent || '').replace(/\s+/g, ' ').trim() || b.getAttribute('title') || b.getAttribute('aria-label') || '';
+/** O `aria-label` vem antes: numa lista, só ele diz de quem é cada "Recebi" ou "Abrir". */
+const nomeDoBotao = (b) => b.getAttribute('aria-label') || (b.textContent || '').replace(/\s+/g, ' ').trim() || b.getAttribute('title') || '';
 
 async function comandosAgora() {
   const lista = [];
@@ -812,8 +845,7 @@ async function montarTela(nome, extra) {
   const tela = await TELAS[nome](extra);
   const topo = OPERACAO.some(([t]) => t === nome) && tela.querySelector('.cabeca');
   if (topo) {
-    topo.querySelector('h1').textContent = 'Operação';
-    topo.after(h('div', { class: 'abas-tela' }, OPERACAO.map(([t, rotulo]) => h('button', { 'aria-current': t === nome ? 'page' : null, onclick: () => irPara(t) }, rotulo))));
+    topo.after(h('div', { class: 'abas-tela' }, OPERACAO.map(([t, rotulo]) => h('button', { 'aria-current': t === nome ? 'page' : null, dados: { foco: `area-${t}` }, onclick: () => irPara(t) }, rotulo))));
   }
   return tela;
 }
@@ -824,12 +856,16 @@ async function irPara(nome, extra, { ficarOnde = false, doMenu = false } = {}) {
   telaAtual = nome;
   marcarNoMenu(nome);
   const rolagem = ficarOnde ? conteudo.scrollTop : 0;
+  const foco = focoEm(conteudo);
   if (!ficarOnde) conteudo.replaceChildren(h('div', { class: 'carregando-tela' }));
   try {
     const tela = await montarTela(nome, extra);
     if (telaAtual !== nome) return;
+    // Quem mudou de lugar enquanto a tela carregava fica onde está.
+    const solto = document.activeElement === document.body || conteudo.contains(document.activeElement);
     conteudo.replaceChildren(tela);
     conteudo.scrollTop = rolagem;
+    if (solto) devolverFoco(conteudo, foco);
   } catch (erro) {
     conteudo.replaceChildren(h('div', { class: 'tela' }, cabeca('Não consegui abrir esta tela'), nada('pensativo', 'Alguma coisa deu errado', erro.message)));
   }
@@ -857,7 +893,7 @@ function botoesToque(toqueId, depois, tamanho = 'pequeno') {
   const feito = h('button', { class: `botao ${tamanho} secundario`, title: 'Já falei com essa pessoa' }, icone('check'), 'Feito');
   feito.addEventListener('click', (e) => {
     e.stopPropagation();
-    executar(feito, () => chamar('toqueFeito', { id: toqueId }), 'Toque baixado').then((r) => r !== undefined && depois());
+    executar(feito, () => chamar('toqueFeito', { id: toqueId }), 'Contato marcado como feito').then((r) => r !== undefined && depois());
   });
   const adiar = h('button', { class: `botao ${tamanho} secundario`, title: 'Empurra três dias' }, icone('relogio'), 'Adiar');
   adiar.addEventListener('click', (e) => {
@@ -906,7 +942,7 @@ function blocoAgora(x) {
   const mensagem = x.followup && !confirmar ? x.followup : null;
   return h('div', { class: 'agora' },
     h('h3', { tabindex: '-1' }, tituloDaConversa(x)),
-    h('p', { class: 'sub', style: { margin: 0 } }, `${maiuscula(x.texto)}${/[.?!]$/.test(x.texto) ? '' : '.'}`),
+    h('p', { class: 'sub', style: { margin: 0 } }, `${maiuscula(emFala(x.texto))}${/[.?!]$/.test(x.texto) ? '' : '.'}`),
     mensagem ? h('blockquote', {}, mensagem.texto) : null,
     h('div', { class: 'botoes' }, confirmar, mensagem ? [...botoesFollowup(mensagem, undefined, '').children] : null, x.toqueId ? botoesToque(x.toqueId, recarregar, '') : null, verProposta));
 }
@@ -964,7 +1000,7 @@ async function telaInicio() {
       aberta ? grupo('Agora', [
         blocoAgora(aberta),
         outras.length ? h('ul', { class: 'linhas', style: { 'margin-top': '10px' } }, aVista.map((x) => h('li', { class: 'linha' },
-          h('div', { class: 'estica' }, h('strong', {}, tituloDaConversa(x)), h('small', {}, maiuscula(x.texto))),
+          h('div', { class: 'estica' }, h('strong', {}, tituloDaConversa(x)), h('small', {}, maiuscula(emFala(x.texto)))),
           h('button', {
             class: 'botao pequeno secundario',
             'aria-label': `Abrir: ${tituloDaConversa(x)}`,
@@ -1161,7 +1197,7 @@ async function abrirProposta(numero, { seAberta = false } = {}) {
       }));
     partes.push(h('div', { class: 'passo-da-ficha' },
       h('p', {}, h('strong', {}, 'Ainda não está no ar.'), p.impedimentos.length ? ' Antes de publicar, resolva:' : ' O cliente só abre depois que você publicar.'),
-      p.impedimentos.length ? h('ul', { class: 'impedimentos' }, p.impedimentos.map((m) => h('li', {}, maiuscula(m)))) : null,
+      p.impedimentos.length ? h('ul', { class: 'impedimentos' }, p.impedimentos.map((m) => h('li', {}, maiuscula(emFala(m))))) : null,
       provisorio ? h('label', { class: 'escolha' }, marcar, h('div', { class: 'texto' }, h('strong', {}, 'Publicar com preço provisório'), h('span', {}, 'O valor ainda não foi confirmado na tabela.'))) : null,
       publicar,
       h('p', { class: 'dica' }, 'Pode levar até um minuto.')));
@@ -2161,13 +2197,13 @@ async function abrirPerguntas(id = null) {
   const campo = h('input', { type: 'text', placeholder: 'quem precisa de mim hoje?' });
   const resposta = h('div', { 'aria-live': 'polite' });
   const botoesDe = (sugestoes) => h('div', { class: 'opcoes-empilhadas' }, sugestoes.map((s) =>
-    h('button', { class: 'botao secundario', onclick: () => chamar('assistente', { id: s.id }).then(mostrar) }, s.rotulo)));
+    h('button', { class: 'botao secundario', onclick: () => chamar('assistente', { id: s.id }).then(mostrar) }, emFala(s.rotulo))));
   const mostrar = (r) => {
     if (!r) return;
     if (!r.entendeu) return resposta.replaceChildren(h('p', { class: 'dica', style: { margin: '0 0 8px' } }, campo.value.trim() ? 'Ainda não sei responder isso. Sei estas:' : 'Sei responder estas:'), botoesDe(r.sugestoes));
-    resposta.replaceChildren(grupo(r.titulo, r.linhas.length
-      ? emLinhas(r.linhas.map((l) => [h('div', { class: 'estica' }, l.destino ? nomeLink(l.texto, () => { fecharGaveta(); irParaOperacao({ destino: l.destino, filtro: l.filtro }); }) : l.texto)]))
-      : h('p', { class: 'dica', style: { margin: 0 } }, r.vazio)),
+    resposta.replaceChildren(grupo(emFala(r.titulo), r.linhas.length
+      ? emLinhas(r.linhas.map((l) => [h('div', { class: 'estica' }, l.destino ? nomeLink(emFala(l.texto), () => { fecharGaveta(); irParaOperacao({ destino: l.destino, filtro: l.filtro }); }) : emFala(l.texto))]))
+      : h('p', { class: 'dica', style: { margin: 0 } }, emFala(r.vazio))),
     h('button', { class: 'botao pequeno secundario', onclick: () => { campo.value = ''; perguntar_(); } }, 'Outra pergunta'));
   };
   const perguntar_ = () => chamar('assistente', { texto: campo.value }).then(mostrar).catch((erro) => aviso(erro.message, 'erro'));
@@ -2201,11 +2237,11 @@ async function telaOperacao() {
   const blocos = h('div', { class: 'grade tres' },
     bloco('Vendas', 'propostas', [
       ['Propostas abertas', String(p.vendas.abertas)],
-      ['Na mesa', p.vendas.naMesa.unico || p.vendas.naMesa.mensal ? dinheiroDuplo(p.vendas.naMesa) : '—'],
+      ['Na mesa', p.vendas.naMesa.unico || p.vendas.naMesa.mensal ? dinheiroDuplo(p.vendas.naMesa) : 'nada'],
       ['Aceites para confirmar', String(p.vendas.aguardandoAceite), p.vendas.aguardandoAceite > 0],
-      ['Valor médio', d.numeros.ticketMedioUnico ? real(d.numeros.ticketMedioUnico) : '—'],
+      ['Valor médio', d.numeros.ticketMedioUnico ? real(d.numeros.ticketMedioUnico) : 'sem vendas'],
       ['Abertas pelo cliente', `${p.vendas.abertasPeloCliente} de ${p.vendas.enviadas}`],
-      ['Conversão', p.vendas.conversao === null ? '—' : `${p.vendas.conversao}%`],
+      ['Conversão', p.vendas.conversao === null ? 'sem vendas' : `${p.vendas.conversao}%`],
       ['Clientes novos na fila', String(p.vendas.clientesNovos)],
     ]),
     bloco('Produção', 'projetos', [
@@ -2251,7 +2287,7 @@ async function telaOperacao() {
         emLinhas(d.meu.projetos.filter((x) => x.status === 'aberto').map((x) => [
           h('div', { class: 'estica' }, nomeLink(x.nome, () => abrirProjeto(x.id)),
             h('small', { class: x.atrasadas || x.parado >= 7 ? 'perigo-texto' : '' }, [x.atrasadas ? `${x.atrasadas} atrasadas` : '', x.semPrazo ? `${x.semPrazo} sem data` : '', `parado há ${x.parado} ${x.parado === 1 ? 'dia' : 'dias'}`].filter(Boolean).join(' · ')))])),
-        h('p', { class: d.meu.placar.entregas ? 'sub' : 'sub perigo-texto', style: { margin: '8px 0 0' } }, d.meu.placar.frase),
+        h('p', { class: d.meu.placar.entregas ? 'sub' : 'sub perigo-texto', style: { margin: '8px 0 0' } }, emFala(d.meu.placar.frase)),
       ], { fim: h('button', { class: 'link-suave', onclick: () => abrirPerguntas('meu') }, 'Ver os meus') })
     : null;
   const combinados = d.proximosToques.length
@@ -2261,13 +2297,13 @@ async function telaOperacao() {
     : null;
 
   return h('div', { class: 'tela' },
-    cabeca('Operação', '', [
+    cabeca('Operação', 'O que pede você e como estão os números.', [
       h('button', { class: 'botao secundario', onclick: () => perguntarSobre({ titulo: 'Minha operação' }) }, icone('chat'), 'Perguntar ao Claude'),
       h('button', { class: 'botao secundario', onclick: () => abrirPerguntas() }, 'Perguntar'),
     ]),
     d.linhasDoPainel.length
       ? grupo('Pede ação agora', h('div', { class: 'pedindo' }, d.linhasDoPainel.map((l) =>
-          h('button', { class: `aviso-painel u${l.urgencia}`, onclick: () => irParaOperacao(l) }, h('b', {}, String(l.valor)), emTarefas(l.rotulo)))))
+          h('button', { class: `aviso-painel u${l.urgencia}`, onclick: () => irParaOperacao(l) }, h('b', {}, String(l.valor)), emFala(l.rotulo)))))
       : null,
     numerosEmFila([
       ['Na mesa', semCentavos(dinheiroDuplo(p.vendas.naMesa))],
@@ -2297,10 +2333,6 @@ async function abrirProjeto(id, briefingId = null) {
 const FORMATOS = { estatico: 'Estático', carrossel: 'Carrossel', 'capa-reels': 'Capa de Reels', storys: 'Storys' };
 const formatosDe = (d) => (d.formatos || []).map((f) => FORMATOS[f]).filter(Boolean).join(' + ');
 const responsavelPadrao = () => MARCA_DO_APP.eu;
-const dataISO = (texto) => {
-  const m = String(texto || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
-};
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 /** Em que pé o projeto está, contado das tarefas dele: não é um campo, então nunca fica para trás. */
@@ -2434,7 +2466,7 @@ function faixaSemProjeto(d) {
   if (lista.length === 1) {
     return h('div', { class: 'faixa-aviso' }, h('span', {}, h('strong', {}, lista[0].cliente), ` fechou a proposta ${lista[0].numero} e ainda não tem projeto.`), botao(lista[0], 'Abrir o projeto'));
   }
-  return h('div', { class: 'faixa-aviso' }, h('span', {}, h('strong', {}, `${lista.length} propostas fechadas`), ' ainda sem projeto. Abrir o de:'),
+  return h('div', { class: `faixa-aviso ${lista.length > 2 ? 'varias' : ''}` }, h('span', {}, h('strong', {}, `${lista.length} propostas fechadas`), ' ainda sem projeto. Abrir o de:'),
     h('div', { class: 'botoes' }, lista.map((p) => botao(p, p.cliente))));
 }
 
@@ -2682,7 +2714,7 @@ function novaReferencia(p) {
   const aproveitar = h('input', { type: 'text', placeholder: 'A paleta, o topo com vídeo' });
   const guardar = h('button', { class: 'botao' }, icone('check'), 'Adicionar');
   guardar.addEventListener('click', () => executar(guardar, () => chamar('projetoReferenciaLink', { id: p.id, url: url.value.trim(), aproveitar: aproveitar.value }),
-    (r) => (r.print ? 'Referência guardada, com a foto da tela' : `Referência guardada. ${maiuscula(r.motivo)}`)).then((r) => r && (fecharGaveta(), recarregar())));
+    (r) => (r.print ? 'Referência guardada, com a foto da tela' : `Referência guardada. ${maiuscula(emFala(r.motivo))}`)).then((r) => r && (fecharGaveta(), recarregar())));
   abrirGaveta({
     rotulo: p.nome,
     titulo: 'Adicionar link',
@@ -2827,7 +2859,7 @@ async function mandarParaAprovacao(p, tarefas, { voltar = false, depois = recarr
     return chamar('aprovacaoPublicar', { id });
   }, (pub) => (pub && pub.url ? 'O link está no ar e a mensagem foi copiada' : 'Enviado'));
   if (!r || !r.url) return;
-  if (r.retidas && r.retidas.length) aviso(`Na página do cliente: ${r.retidas.map((x) => `${x.titulo} — ${x.motivo}`).join('; ')}. Confira a descrição.`, 'erro');
+  if (r.retidas && r.retidas.length) aviso(`Na página do cliente: ${r.retidas.map((x) => `${x.titulo}, ${x.motivo}`).join('; ')}. Confira a descrição.`, 'erro');
   chamar('copiar', { texto: r.mensagem ? r.mensagem.texto : r.url });
   if (r.mensagem && r.mensagem.whatsapp) {
     avisoComAcao('Mensagem copiada, com o link dentro.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: r.mensagem.whatsapp }));
@@ -2940,7 +2972,7 @@ async function finalizarProjeto(p) {
     titulo: 'Finalizar projeto',
     miolo: [
       faltam.length
-        ? grupo('Antes de finalizar', h('ul', { class: 'impedimentos' }, faltam.map((x) => h('li', {}, `${maiuscula(emTarefas(x))}.`))))
+        ? grupo('Antes de finalizar', h('ul', { class: 'impedimentos' }, faltam.map((x) => h('li', {}, `${maiuscula(emFala(x))}.`))))
         : h('p', {}, 'Tudo pronto por aqui.'),
       h('p', {}, 'Quer mandar os arquivos finais para a pasta de entrega do cliente, no Drive?'),
       h('p', { class: 'dica' }, 'A mensagem de entrega é copiada no fim, e o app marca os contatos de pós-venda.'),
@@ -3160,13 +3192,7 @@ function arquivosDoProjeto(p) {
     executar(buscar, () => chamar('driveArquivos', { clienteId: p.clienteId, marcaId: p.marcaId }), (r) => plural(r.reduce((n, x) => n + x.arquivos.length, 0), 'arquivo', 'arquivos'))
       .then((r) => {
         if (!r) return;
-        naPasta.replaceChildren(...r.map((g) => grupo(g.nome,
-          g.arquivos.length
-            ? emLinhas(g.arquivos.map((x) => [
-                h('div', { class: 'estica' }, h('strong', {}, x.nome), h('small', {}, x.pasta ? 'pasta' : dataCurta(String(x.em || '').slice(0, 10)))),
-                x.link ? h('button', { class: 'botao pequeno secundario', onclick: () => chamar('abrirLink', { url: x.link }) }, 'Abrir') : null]))
-            : h('p', { class: 'dica' }, g.erro ? 'Pasta ainda não criada.' : 'Vazia.'),
-          { fim: g.url ? h('button', { class: 'link-suave', onclick: () => chamar('abrirLink', { url: g.url }) }, 'Abrir a pasta') : null })));
+        naPasta.replaceChildren(...pastasDoDrive(r));
       }));
   const pasta = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), p.drive && p.drive.url ? 'Abrir a pasta' : 'Criar a pasta');
   pasta.addEventListener('click', () => pastaDoProjeto(p, pasta));
@@ -3181,9 +3207,9 @@ function arquivosDoProjeto(p) {
 /** O que aconteceu no projeto e nas tarefas dele, do mais novo para o mais velho. */
 function historicoDoProjeto(p) {
   const eventos = [
-    ...(p.historico || []).map((x) => ({ em: String(x.em || ''), texto: maiuscula(emTarefas(x.texto)) })),
+    ...(p.historico || []).map((x) => ({ em: String(x.em || ''), texto: maiuscula(emFala(x.texto)) })),
     // "criada" e "editada" não contam história aqui; ficam na ficha da tarefa.
-    ...p.demandas.flatMap((t) => (t.historico || []).filter((x) => !/^(criada|editada)/.test(x.texto)).map((x) => ({ em: String(x.em || ''), texto: t.titulo, sub: x.texto }))),
+    ...p.demandas.flatMap((t) => (t.historico || []).filter((x) => !/^(criada|editada)/.test(x.texto)).map((x) => ({ em: String(x.em || ''), texto: t.titulo, sub: emFala(x.texto) }))),
   ].sort((a, b) => b.em.localeCompare(a.em));
   const A_VISTA = 30;
   const caixa = h('div', {});
@@ -3284,8 +3310,7 @@ function conferirPauta(projeto, lido) {
         h('p', { class: 'dica' }, 'Desmarque o que não for peça. O conteúdo que veio junto fica na descrição de cada uma.'),
         h('div', { class: 'opcoes-empilhadas' }, linhas)),
       lido.ignoradas.length
-        ? h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Linhas ignoradas'),
-            h('ul', { class: 'historico' }, lido.ignoradas.map((x) => h('li', {}, x.linha, h('small', {}, x.porque)))))
+        ? grupo('Linhas ignoradas', emLinhas(lido.ignoradas.map((x) => [h('div', { class: 'estica' }, x.linha, h('small', {}, x.porque))])), { conta: lido.ignoradas.length })
         : null,
     ],
     pe: cadastrar,
@@ -3781,7 +3806,7 @@ async function abrirDemanda(projetoId, demandaId, { seAberta = false } = {}) {
       arquivos.length ? emLinhas(arquivos.map((x) => [h('div', { class: 'estica' }, h('strong', {}, x.nome), h('small', {}, quando(x.em))), x.link ? h('button', { class: 'botao pequeno secundario', onclick: () => chamar('abrirLink', { url: x.link }) }, 'Abrir') : null])) : null,
       h('div', { class: 'formulario' }, h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nome', nomeArquivo), h('label', { class: 'campo' }, 'Link', linkArquivo)),
         h('p', { class: 'dica' }, 'O app guarda o nome e o link. O arquivo continua onde está.'), h('div', { class: 'botoes' }, anexar))], false, arquivos.length ? String(arquivos.length) : ''),
-    abreEFecha('Como andou', emLinhas((dem.historico || []).slice().reverse().map((x) => [h('span', { class: 'estica' }, maiuscula(emTarefas(x.texto))), h('small', { class: 'fim' }, quando(x.em))]))),
+    abreEFecha('Como andou', emLinhas((dem.historico || []).slice().reverse().map((x) => [h('span', { class: 'estica' }, maiuscula(emFala(x.texto))), h('small', { class: 'fim' }, quando(x.em))]))),
   ];
 
   abrirGaveta({
@@ -3841,12 +3866,12 @@ function espacoNoBiel(clienteId, m, rotulo = 'Espaço no Biel', atualizar = () =
 function avisarDoDrive(aplicadas) {
   const lista = Array.isArray(aplicadas) ? aplicadas : [];
   const falhas = lista.filter((a) => a.drive && a.drive.erro);
-  if (falhas.length) aviso(`Não foi para o Drive: ${falhas.map((a) => `${a.titulo} — ${a.drive.erro}`).join('; ')}. Abra a peça e use "Mandar para o Drive".`, 'erro');
+  if (falhas.length) aviso(`Não foi para o Drive: ${falhas.map((a) => `${a.titulo}, ${a.drive.erro}`).join('; ')}. Abra a peça e use "Mandar para o Drive".`, 'erro');
   const comMensagem = lista.filter((a) => a.drive && a.drive.mensagem);
   if (!comMensagem.length) return;
   chamar('copiar', { texto: comMensagem.map((a) => a.drive.mensagem.texto).join('\n\n') });
-  if (comMensagem.length === 1) avisoComAcao('Aprovada e no Drive — mensagem copiada.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: comMensagem[0].drive.mensagem.whatsapp }));
-  else aviso(`${comMensagem.length} aprovadas no Drive — mensagens copiadas.`, 'ok');
+  if (comMensagem.length === 1) avisoComAcao('Aprovada e no Drive. Mensagem copiada.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: comMensagem[0].drive.mensagem.whatsapp }));
+  else aviso(`${comMensagem.length} aprovadas no Drive. Mensagens copiadas.`, 'ok');
 }
 
 /** A equipe: quem é, o que está na mão da pessoa, e quanto ela tem a receber. */
@@ -4032,199 +4057,216 @@ async function perguntarSobre({ clienteId = null, projetoId = null, titulo = 'Pe
   });
 }
 
-async function cartaoEntreComputadores() {
+// ── AJUSTES ──────────────────────────────────────────────────────────────────
+
+const ABAS_DE_AJUSTES = [['marca', 'Sua marca'], ['dados', 'Dados e backup'], ['contas', 'Contas ligadas'], ['app', 'O app']];
+let abaDeAjustes = 'marca';
+
+/** Uma linha de Ajustes: o quê, uma explicação curta e, no canto, o estado ou o botão. */
+const ajuste = (nome, sub, ...fim) => [h('div', { class: 'estica' }, h('strong', {}, nome), sub ? h('small', {}, sub) : null), ...fim];
+
+async function entreComputadores() {
   const e = await chamar('entreEstado');
-  const quando = e.ultima ? new Date(e.ultima).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'ainda não';
-  const linha = (rotulo, valor, acao = null) => h('div', { class: 'linha-config' }, h('span', {}, rotulo), h('strong', {}, valor), acao);
-  const cartao = h('section', { class: 'cartao', id: 'cartao-entre', style: { '--i': 2, 'margin-top': '14px' } }, h('h2', {}, 'Entre computadores (Mac ↔ PC)'));
-  const redesenhar = async () => cartao.replaceWith(await cartaoEntreComputadores());
+  const secao = h('div', { id: 'entre-computadores' });
+  const redesenhar = async () => secao.replaceWith(await entreComputadores());
+  const linhas = [];
   if (e.ligada) {
-    const agora = h('button', { class: 'botao pequeno' }, 'Sincronizar agora');
+    const agora = h('button', { class: 'botao pequeno secundario' }, 'Sincronizar agora');
     agora.addEventListener('click', () => executar(agora, async () => { const r = await chamar('entreAgora'); await redesenhar(); return r; }, 'Sincronizado'));
     const copiar = h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar a chave');
-    copiar.addEventListener('click', () => executar(copiar, () => chamar('entreCopiarChave'), 'Chave copiada — cole no outro computador'));
-    cartao.append(
-      linha('Estado', e.erro ? `com erro: ${e.erro}` : 'ligada', agora),
-      linha('Última sincronia', quando),
-      linha('Chave', 'a mesma nos dois computadores', copiar),
-    );
+    copiar.addEventListener('click', () => executar(copiar, () => chamar('entreCopiarChave'), 'Chave copiada. Cole no outro computador e não mande para mais ninguém.'));
+    linhas.push(
+      ajuste('Sincronia', e.erro ? `Deu erro: ${emFala(e.erro)}` : `última vez ${e.ultima ? quando(e.ultima) : 'ainda não'}`, e.erro ? situacao('atrasada', 'Com erro') : situacao('pronta', 'Ligada'), agora),
+      ajuste('Chave deste computador', 'Cole no outro para ligar os dois.', copiar));
   }
-  const campo = h('input', { type: 'text', placeholder: 'cole aqui a chave do outro computador', class: 'campo', style: { flex: '1' } });
-  const ligar = h('button', { class: 'botao pequeno' }, e.ligada ? 'Trocar' : 'Ligar');
-  ligar.addEventListener('click', () => executar(ligar, async () => { await chamar('entreLigar', { chave: campo.value.trim() }); await redesenhar(); }, 'Sincronia ligada — trazendo tudo do outro computador'));
-  cartao.append(
-    h('div', { class: 'linha-config' }, h('span', {}, e.ligada ? 'Trocar a chave' : 'Chave do outro computador'), campo, ligar),
-    h('p', { class: 'dica' }, 'Propostas, clientes, projetos, contratos, documentos e imagens do site vão e voltam cifrados: a Cloudflare guarda só o que não consegue ler. Com a sincronia ligada, pôr proposta no ar e trazer aceites deixa de depender do wrangler.'),
-  );
-  return cartao;
+  const campo = h('input', { type: 'password', autocomplete: 'off', dados: { foco: 'chave' } });
+  const ligar = h('button', { class: `botao ${e.ligada ? 'secundario' : ''}` }, e.ligada ? 'Trocar a chave' : 'Ligar');
+  ligar.addEventListener('click', () => executar(ligar, async () => { await chamar('entreLigar', { chave: campo.value.trim() }); await redesenhar(); }, 'Sincronia ligada. Trazendo tudo do outro computador.'));
+  secao.append(grupo('Outro computador', [
+    linhas.length ? emLinhas(linhas) : h('p', { class: 'dica' }, 'Ligue dois computadores para ver as mesmas propostas, clientes e projetos nos dois.'),
+    h('div', { class: 'linha-acao estreita' }, h('label', { class: 'campo' }, e.ligada ? 'Trocar pela chave do outro computador' : 'Chave do outro computador', campo), ligar),
+    h('p', { class: 'dica', style: { margin: '8px 0 0' } }, 'Tudo vai e volta cifrado: a Cloudflare guarda o que não consegue ler.'),
+  ]));
+  return secao;
 }
 
-/** O Google de cada computador: o cliente OAuth chega pela sincronia; o login é feito aqui, uma vez. */
-async function cartaoGoogle() {
+/** O Google de cada computador: o acesso chega pela sincronia; a autorização é feita aqui, uma vez. */
+async function contaGoogle() {
   const g = await chamar('googleEstado');
-  const cartao = h('section', { class: 'cartao', style: { '--i': 2, 'margin-top': '14px' } }, h('h2', {}, 'Google Drive e Meet'));
-  const botao = h('button', { class: 'botao pequeno' }, g.conectado ? 'Conectar de novo' : 'Conectar');
-  if (!g.temCliente) botao.disabled = true;
-  botao.addEventListener('click', () => executar(botao, async () => { await chamar('googleConectar'); cartao.replaceWith(await cartaoGoogle()); }, 'Google conectado neste computador'));
-  cartao.append(
-    h('div', { class: 'linha-config' }, h('span', {}, 'Neste computador'), h('strong', {}, g.conectado ? 'conectado' : 'não conectado'), botao),
-    h('p', { class: 'dica' }, g.temCliente ? 'Abre o navegador para você autorizar a sua conta pessoal. É uma vez em cada computador.' : 'O cliente OAuth ainda não está aqui: ligue a sincronia com o Mac, que ele chega junto.'),
-  );
-  return cartao;
+  const botao = h('button', { class: `botao pequeno ${g.conectado || !g.temCliente ? 'secundario' : ''}`, disabled: !g.temCliente }, g.conectado ? 'Conectar de novo' : 'Conectar');
+  botao.addEventListener('click', () => executar(botao, () => chamar('googleConectar'), 'Google conectado neste computador').then((r) => r && recarregar()));
+  return ajuste('Google Drive e Meet',
+    g.temCliente ? 'Pastas dos clientes e transcrições. O navegador abre para você autorizar, uma vez em cada computador.' : 'Falta criar o acesso do Google. O passo a passo está no GUIA-DA-IA.md, parte 7.',
+    g.conectado ? situacao('pronta', 'Conectado') : situacao('fila', 'Não conectado'), botao);
 }
 
 async function telaConfiguracoes() {
   const c = await chamar('configuracoes');
+  const abrir = (caminho, rotulo) => {
+    const b = h('button', { class: 'botao pequeno secundario', 'aria-label': `Abrir ${rotulo}` }, 'Abrir');
+    b.addEventListener('click', () => executar(b, () => chamar('abrirArquivo', { caminho }), null));
+    return b;
+  };
+  const copiar = (texto, rotulo, pequeno = true) => {
+    const b = h('button', { class: `botao secundario ${pequeno ? 'pequeno' : ''}` }, icone('copiar'), rotulo);
+    b.addEventListener('click', () => executar(b, () => chamar('copiar', { texto }), 'Caminho copiado'));
+    return b;
+  };
+  const m = c.marca;
+  const dado = (nome, valor, seFaltar = '', ...fim) => ajuste(nome, valor ? null : seFaltar, valor ? h('strong', { class: 'fim' }, valor) : situacao('fila', 'Em branco'), ...fim);
+  const noSite = 'Sem ele, nada vai para o cliente pela internet.';
 
-  const linha = (rotulo, valor, acao = null) =>
-    h('div', { class: 'linha-config' }, h('span', {}, rotulo), h('strong', {}, valor), acao);
-
-  const abrirPasta = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir');
-  abrirPasta.addEventListener('click', () => executar(abrirPasta, () => chamar('abrirArquivo', { caminho: c.dados.pasta }), null));
-
-  const copiarBase = h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar caminho');
-  copiarBase.addEventListener('click', () => executar(copiarBase, () => chamar('copiar', { texto: c.dados.base }), 'Caminho copiado'));
+  const abas = {
+    marca: async () => [
+      h('div', { class: 'passo-da-ficha' },
+        h('p', {}, h('strong', {}, 'Aqui você só confere.'), ' Para mudar, edite o arquivo ', h('strong', {}, 'marca.local.json'), m.gerarDeNovo ? ' na pasta do código e gere o aplicativo de novo.' : ', na pasta do app. Depois feche e abra o Cadu.'),
+        h('p', { class: 'sub' }, 'Usa uma IA no computador? Abra a pasta do app nela e peça: "leia o GUIA-DA-IA.md e mude a minha marca".'),
+        c.publicacao.urlBase ? h('p', { class: 'sub' }, 'As páginas do cliente só mudam depois de publicar o site de novo.') : null,
+        copiar(m.arquivo, 'Copiar o caminho do arquivo', false)),
+      grupo('O que o cliente vê', emLinhas([
+        dado('Nome', m.nome, noSite),
+        dado('Profissão', m.profissao),
+        dado('Cidade', m.cidade),
+        dado('WhatsApp', m.whatsapp, 'É o do botão de aceite. Sem ele, a proposta não é publicada.'),
+        dado('Instagram', m.instagram, '', m.instagram && m.instagramUrl ? h('button', { class: 'botao pequeno secundario', 'aria-label': 'Abrir o Instagram', onclick: () => executar(null, () => chamar('abrirLink', { url: m.instagramUrl })) }, 'Abrir') : null),
+        dado('Foto', m.foto ? 'Escolhida' : '', 'A proposta sai sem foto.'),
+        dado('Texto "Quem sou eu?"', m.quemSou ? plural(m.quemSou, 'parágrafo', 'parágrafos') : '', 'A proposta sai sem essa tela.'),
+      ])),
+      grupo('Pagamento e contrato', emLinhas([
+        dado('Pix', m.pix, 'Sem ele, o app não monta a cobrança.'),
+        dado('Dados do contrato', m.contrato ? 'Preenchidos' : '', 'Nome e documento saem em branco no contrato.'),
+      ])),
+    ],
+    dados: async () => [
+      grupo('Neste computador', emLinhas([
+        ajuste('Pasta de dados', c.dados.pasta, abrir(c.dados.pasta, 'a pasta de dados')),
+        ajuste('Base', 'Clientes, propostas e projetos, num arquivo só: base.json.', copiar(c.dados.base, 'Copiar o caminho')),
+      ])),
+      grupo('Backup', [
+        emLinhas([ajuste('Cópias automáticas', 'O app guarda as 10 últimas versões da base, sozinho.', abrir(c.dados.copias, 'as cópias'))]),
+        h('p', { class: 'dica', style: { margin: '10px 0 0' } }, 'Para ter uma cópia fora daqui, feche o app e copie a pasta de dados. Não deixe a pasta dentro do Drive, Dropbox, iCloud ou OneDrive: eles podem estragar a base.'),
+      ]),
+      h('p', { class: 'dica' }, 'Nada sai deste computador sem você mandar.'),
+    ],
+    contas: async () => [
+      grupo('Contas', emLinhas([
+        await contaGoogle(),
+        ajuste('Cloudflare', 'Onde ficam as páginas do cliente: proposta, briefing e aprovação.', c.publicacao.urlBase ? situacao('pronta', 'Configurada') : situacao('fila', 'Não configurada')),
+        ajuste('Biel, o gerador de artes', 'Recebe os posts e devolve a arte pronta. Liga e desliga no arquivo da sua marca.', m.recursos.geradorDeArtes ? situacao('pronta', 'Ligado') : situacao('fila', 'Desligado')),
+      ])),
+      await entreComputadores(),
+      abreEFecha('Detalhes técnicos', emLinhas([
+        ajuste('Endereço das páginas', c.publicacao.urlBase || 'não configurado'),
+        ajuste('Conta da Cloudflare', c.publicacao.conta),
+        ajuste('Onde os links ficam', `KV ${c.publicacao.kv}`),
+      ])),
+    ],
+    app: async () => [
+      grupo('Aparência', emLinhas([ajuste('Tema', 'A escolha vale só neste computador.', h('button', { class: 'botao pequeno secundario', onclick: () => document.getElementById('troca-tema').click() }, 'Trocar entre claro e escuro'))])),
+      await cartaoAtualizacao(),
+      grupo('Sobre', emLinhas([
+        ajuste('Versão', null, h('strong', { class: 'fim' }, c.versao)),
+        ajuste('Buscar em tudo', null, h('span', { class: 'fim' }, '⌘K ou Ctrl+K')),
+        ajuste('Voltar ou fechar uma ficha', null, h('span', { class: 'fim' }, 'Esc')),
+        [h('button', { class: 'link-suave', onclick: () => chamar('abrirLink', { url: 'https://www.instagram.com/angelogabrieldesigner/' }) }, 'Desenvolvido por Ângelo Gabriel Designer')],
+      ])),
+      abreEFecha('Detalhes técnicos', emLinhas([
+        ajuste('Código do app', c.dados.raiz),
+        ajuste('Prévia neste computador', c.servidorLocal || 'desligada'),
+      ])),
+    ],
+  };
 
   return h('div', { class: 'tela' },
-    cabeca('Ajustes', 'Este computador e as contas ligadas'),
-    h('section', { class: 'cartao' },
-      h('h2', {}, 'Sua marca'),
-      linha('Nome', c.marca.nome || 'em branco'),
-      c.marca.instagram ? linha('Instagram', c.marca.instagram, c.marca.instagramUrl ? h('button', { class: 'botao pequeno secundario', onclick: () => chamar('abrirLink', { url: c.marca.instagramUrl }) }, icone('abrir'), 'Abrir') : null) : null,
-      h('p', { class: 'dica' }, 'É o que o cliente vê na proposta, no briefing e na aprovação. Os dados ficam em marca.local.json, na pasta do app; mudou, feche e abra de novo.')),
-    h('section', { class: 'cartao', style: { 'margin-top': '14px' } },
-      h('h2', {}, 'Aparência'),
-      h('p', { class: 'dica' }, 'O botão de tema no pé do menu troca entre claro e escuro. A escolha fica neste computador, não na base.')),
-    h('section', { class: 'cartao', style: { '--i': 1, 'margin-top': '14px' } },
-      h('h2', {}, 'Onde os dados moram'),
-      linha('Pasta de dados', c.dados.pasta, abrirPasta),
-      linha('Base', 'base.json', copiarBase),
-      linha('Código do app', c.dados.raiz),
-      linha('Servidor de prévia', c.servidorLocal || 'desligado'),
-      h('p', { class: 'dica' }, 'Nada sai daqui sem você mandar. O app é local-first: a base é um arquivo seu, neste computador.')),
-    h('section', { class: 'cartao', style: { '--i': 2, 'margin-top': '14px' } },
-      h('h2', {}, 'Publicação'),
-      linha('Endereço público', c.publicacao.urlBase || 'não configurado'),
-      linha('Conta Cloudflare', c.publicacao.conta),
-      linha('Onde os links ficam', `KV ${c.publicacao.kv}`),
-      linha('Versão do app', c.versao),
-      h('p', { class: 'dica' }, 'Proposta, briefing e aprovação sobem para este endereço; as imagens do portfólio vão com o site.')),
-    await cartaoEntreComputadores(),
-    await cartaoAtualizacao(),
-    await cartaoGoogle(),
-    h('section', { class: 'cartao', style: { 'margin-top': '14px' } },
-      h('h2', {}, 'Sobre'),
-      h('button', { class: 'link-suave', onclick: () => chamar('abrirLink', { url: 'https://www.instagram.com/angelogabrieldesigner/' }) }, 'Desenvolvido por Ângelo Gabriel Designer')));
+    cabeca('Ajustes', { marca: 'Como você aparece para o cliente.', dados: 'Onde tudo fica guardado.', contas: 'O que o app usa fora deste computador.', app: 'Aparência, atualização e versão.' }[abaDeAjustes]),
+    h('div', { class: 'abas-tela' }, ABAS_DE_AJUSTES.map(([id, rotulo]) =>
+      h('button', { 'aria-current': id === abaDeAjustes ? 'true' : null, dados: { foco: `ajustes-${id}` }, onclick: () => { abaDeAjustes = id; return irPara('configuracoes'); } }, rotulo))),
+    h('div', { class: 'ajustes' }, await abas[abaDeAjustes]()));
 }
 
+/** Só no Windows: no Mac, a versão nova é a que a pessoa monta do código. */
 async function cartaoAtualizacao() {
   const at = await chamar('atualizacaoSozinha', {});
   if (!at.mostrar) return null;
   const chave = h('input', { type: 'checkbox', checked: at.ligada });
-  const cartao = h('section', { class: 'cartao', style: { '--i': 2, 'margin-top': '14px' } },
-    h('h2', {}, 'Atualização do app'),
-    h('label', { class: 'linha-config', style: { gap: '8px' } }, chave, h('span', {}, 'Atualizar sozinho pela internet')),
-    h('p', { class: 'dica' }, at.ligada
-      ? 'Ligada: o app baixa a versão nova ao abrir e a cada 3 horas, e ela vale na próxima abertura.'
-      : 'Desligada: a versão nova vem pelo GitHub (Releases) — feche o app, baixe o zip e troque a pasta do app pela de dentro dele. Os dados ficam no AppData.'));
   chave.addEventListener('change', async () => {
-    await chamar('atualizacaoSozinha', { ligar: chave.checked });
-    aviso(chave.checked ? 'Atualização sozinha ligada.' : 'Atualização sozinha desligada neste computador.');
-    cartao.replaceWith((await cartaoAtualizacao()) || h('span'));
+    const r = await executar(null, () => chamar('atualizacaoSozinha', { ligar: chave.checked }), chave.checked ? 'Atualização sozinha ligada.' : 'Atualização sozinha desligada neste computador.');
+    if (r) secao.replaceWith((await cartaoAtualizacao()) || h('span'));
   });
-  return cartao;
+  const secao = h('div', { id: 'atualizacao' }, grupo('Atualização', h('label', { class: 'escolha' }, chave, h('div', { class: 'texto' }, h('strong', {}, 'Atualizar sozinho pela internet'), h('span', {}, at.ligada
+    ? 'Ligada. O app baixa a versão nova ao abrir e a cada 3 horas. Ela vale na próxima abertura.'
+    : 'Desligada. A versão nova vem pelo GitHub, em Releases: feche o app, baixe o zip e troque a pasta do app pela de dentro dele. Os dados ficam no AppData.')))));
+  return secao;
 }
 
 // ── DOCUMENTOS ───────────────────────────────────────────────────────────────
 
+const PARA_QUE_SERVE = {
+  entrega: 'O que foi aprovado, onde estão os arquivos e o que o cliente pode fazer com eles. Fecha o projeto.',
+  relatorio: 'O mês em números: peças planejadas, prontas e aprovadas, e o tempo de resposta do cliente.',
+  recibo: 'O comprovante de um pagamento já registrado. Sem pagamento, o app avisa.',
+  resumo: 'Só para você: venda, custo, margem e o que está atrasado. Não vai para a pasta do cliente.',
+};
+
 async function telaDocumentos() {
   const d = await chamar('documentos');
   const comProjeto = d.clientes.filter((c) => c.projetos.length);
+  const comDocumento = comProjeto.filter((c) => c.documentos.length);
+  const semDocumento = comProjeto.filter((c) => !c.documentos.length);
+  const nome = (c) => [c.nome, c.empresa].filter(Boolean).join(' · ');
+  const acoes = (c) => h('span', { class: 'botoes' },
+    h('button', { class: 'botao pequeno secundario', 'aria-label': `Gerar documento de ${c.nome}`, onclick: () => abrirGeradorDeDocumento(d, c.id) }, 'Gerar'),
+    h('button', { class: 'botao pequeno secundario', 'aria-label': `Ver a pasta de ${c.nome} no Drive`, onclick: () => abrirPastaDoCliente(c) }, 'Ver no Drive'));
 
-  const gerar = h('button', { class: 'botao chamar' }, icone('mais'), 'Gerar documento');
-  gerar.addEventListener('click', () => abrirGeradorDeDocumento(d, null));
-
-  const cartao = (c, i) => {
-    const novo = h('button', { class: 'botao pequeno' }, icone('mais'), 'Gerar');
-    novo.addEventListener('click', (e) => {
-      e.stopPropagation();
-      abrirGeradorDeDocumento(d, c.id);
-    });
-    const noDrive = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Ver no Drive');
-    noDrive.addEventListener('click', (e) => {
-      e.stopPropagation();
-      abrirPastaDoCliente(c);
-    });
-
-    return h('div', { class: 'cartao-contrato', style: { '--i': i } },
-      h('div', { class: 'topo' },
-        h('div', {}, h('strong', {}, c.nome), h('span', {}, c.empresa || `${c.projetos.length} ${c.projetos.length === 1 ? 'projeto' : 'projetos'}`)),
-        h('div', { style: { 'text-align': 'right' } }, h('strong', {}, String(c.documentos.length)))),
-      c.documentos.length
-        ? h('ul', { class: 'historico', style: { 'margin-top': '10px' } }, c.documentos.slice(0, 4).map((x) => {
-            const abrir_ = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), x.drive ? 'No Drive' : 'Abrir');
-            abrir_.addEventListener('click', () =>
-        executar(abrir_, () => (x.drive ? chamar('abrirLink', { url: x.drive }) : chamar('abrirArquivo', { caminho: x.arquivo })), null));
-            return h('li', {}, h('strong', {}, x.titulo), h('small', {}, `${x.projeto} · ${quando(x.em)}`),
-              h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, abrir_,
-                botaoApagar('este documento', 'documentoApagar', { projetoId: x.projetoId, arquivo: x.arquivo }, () => irPara('documentos'),
-                  { pergunta: `Tirar "${x.titulo}" da lista? O arquivo continua na pasta — some só o registro aqui.` })));
-          }))
-        : h('p', { class: 'dica', style: { 'margin-top': '10px' } }, 'Nenhum documento gerado para este cliente.'),
-      c.documentos.length > 4 ? h('p', { class: 'dica' }, `e mais ${c.documentos.length - 4}`) : null,
-      h('div', { class: 'botoes', style: { 'margin-top': '10px' } }, novo, noDrive));
+  const linha = (x) => {
+    const abrir = h('button', { class: 'botao pequeno secundario', 'aria-label': `Abrir ${x.titulo}` }, 'Abrir');
+    abrir.addEventListener('click', () => executar(abrir, () => (x.drive ? chamar('abrirLink', { url: x.drive }) : chamar('abrirArquivo', { caminho: x.arquivo })), null));
+    return [
+      h('div', { class: 'estica' }, h('strong', {}, x.titulo), h('small', {}, [x.projeto, diaEMes(String(x.em).slice(0, 10)), x.drive ? 'no Drive' : 'só neste computador'].join(', '))),
+      abrir,
+      botaoApagar('este documento', 'documentoApagar', { projetoId: x.projetoId, arquivo: x.arquivo }, recarregar,
+        { soIcone: true, pergunta: `Apagar "${x.titulo}" da lista? O arquivo continua na pasta.` })];
   };
-
-  const PARA_QUE = {
-    entrega: 'Fecha o projeto: o que foi aprovado, onde estão os arquivos e o que o cliente pode fazer com eles.',
-    relatorio: 'O mês em números — planejadas, prontas, aprovadas, quantas de primeira e o tempo de resposta. É o que sustenta a renovação.',
-    recibo: 'Comprovante de um pagamento já registrado. Sem pagamento na proposta, ele avisa em vez de inventar.',
-    resumo: 'Só para você: venda, custo, margem e o que está atrasado. Sai com tarja e não vai para a pasta do cliente.',
+  const A_VISTA = 4;
+  const documentosDe = (c) => {
+    const caixa = h('div', {});
+    const desenhar = (quantos) => caixa.replaceChildren(...[
+      emLinhas(c.documentos.slice(0, quantos).map(linha)),
+      c.documentos.length > quantos ? h('button', { class: 'link-suave', onclick: () => desenhar(c.documentos.length) }, `Mostrar mais ${c.documentos.length - quantos}`) : null,
+    ].filter(Boolean));
+    desenhar(A_VISTA);
+    return grupo(nome(c), caixa, { conta: c.documentos.length, fim: acoes(c) });
   };
-  const explicacao = h('section', { class: 'cartao', style: { '--i': 0, 'margin-bottom': '18px' } },
-    h('h2', {}, 'Para que serve cada um'),
-    h('ul', { class: 'historico' }, Object.entries(d.tipos).map(([id, def]) =>
-      h('li', {},
-        h('strong', {}, def.rotulo),
-        def.interno ? h('span', { class: 'etiqueta', style: { 'margin-left': '6px' } }, 'interno') : null,
-        h('small', {}, PARA_QUE[id] || '')))));
 
   return h('div', { class: 'tela' },
-    cabeca('Documentos', 'Entrega, relatório, recibo e resumo — lidos do que já está na base', [gerar]),
-    explicacao,
-    comProjeto.length
-      ? h('div', { class: 'grade tres' }, comProjeto.map(cartao))
-      : h('div', { class: 'vazio' },
-          h('strong', {}, 'Nenhum projeto ainda'),
-          'Os documentos nascem de um projeto: é de lá que saem o que foi vendido, o que foi entregue e o que o cliente aprovou.'));
+    cabeca('Documentos', 'Feitos com o que já está cadastrado.', [h('button', { class: 'botao chamar', onclick: () => abrirGeradorDeDocumento(d, null) }, icone('mais'), 'Gerar documento')]),
+    comProjeto.length ? [
+      comDocumento.map(documentosDe),
+      semDocumento.length ? grupo(comDocumento.length ? 'Ainda sem documento' : 'Nenhum documento gerado ainda', emLinhas(semDocumento.map((c) => [
+        h('div', { class: 'estica' }, h('strong', {}, c.nome), h('small', {}, [c.empresa, plural(c.projetos.length, 'projeto', 'projetos')].filter(Boolean).join(', '))), acoes(c)])), { conta: semDocumento.length }) : null,
+      abreEFecha('Para que serve cada documento', emLinhas(Object.entries(d.tipos).map(([id, def]) => ajuste(def.rotulo, PARA_QUE_SERVE[id])))),
+    ] : nada('parado', 'Nenhum documento ainda.', 'Recibo, relatório do mês, resumo e documento de entrega saem de um projeto. Abra o primeiro.', h('button', { class: 'botao', onclick: () => irPara('projetos') }, 'Ir para Projetos')));
 }
 
 /** Gerar: escolhe cliente, projeto e tipo. Nada é digitado — tudo sai da base. */
 async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
   const comProjeto = d.clientes.filter((c) => c.projetos.length);
-  if (!comProjeto.length) return aviso('Nenhum projeto para gerar documento.', 'erro');
+  if (!comProjeto.length) return aviso('Abra um projeto primeiro: o documento sai dele.', 'erro');
 
-  const cliente = h('select', {}, comProjeto.map((c) => h('option', { value: c.id, selected: c.id === clienteId }, c.nome)));
+  const cliente = h('select', {}, comProjeto.map((c) => h('option', { value: c.id, selected: c.id === clienteId }, [c.nome, c.empresa].filter(Boolean).join(' · '))));
   const projeto = h('select', {});
-  const tipo = h('select', {}, Object.entries(d.tipos).map(([id, def]) => h('option', { value: id }, `${def.rotulo}${def.interno ? ' (interno)' : ''}`)));
+  const tipo = h('select', {}, Object.entries(d.tipos).map(([id, def]) => h('option', { value: id }, `${def.rotulo}${def.interno ? ' (só para você)' : ''}`)));
   const mes = h('input', { type: 'month', value: hojeISO().slice(0, 7) });
   const campoMes = h('label', { class: 'campo', hidden: true }, 'Mês do relatório', mes);
   const explica = h('p', { class: 'dica' }, '');
 
-  const EXPLICACAO = {
-    entrega: 'O que foi aprovado, onde estão os arquivos e o que o cliente pode fazer com eles. Vai para a pasta do cliente no Drive.',
-    relatorio: 'O mês em números: peças planejadas, prontas, aprovadas, quantas de primeira e o tempo de resposta do cliente.',
-    recibo: 'Comprovante de um pagamento já registrado na proposta. Sem pagamento registrado, ele avisa em vez de inventar.',
-    resumo: 'Uso interno: venda, custo, margem e o que está atrasado. Sai com tarja e NÃO vai para a pasta do cliente.',
-  };
-
   const encher = () => {
     const c = comProjeto.find((x) => x.id === cliente.value) || comProjeto[0];
-    projeto.replaceChildren(...c.projetos.map((p) => h('option', { value: p.id, selected: p.id === projetoId }, `${p.nome}${p.status === 'concluido' ? ' · encerrado' : ''}`)));
+    projeto.replaceChildren(...c.projetos.map((p) => h('option', { value: p.id, selected: p.id === projetoId }, `${p.nome}${p.status === 'concluido' ? ' (concluído)' : ''}`)));
   };
   const ajustar = () => {
     campoMes.hidden = tipo.value !== 'relatorio';
-    explica.textContent = EXPLICACAO[tipo.value] || '';
+    explica.textContent = PARA_QUE_SERVE[tipo.value] || '';
   };
   cliente.addEventListener('change', encher);
   tipo.addEventListener('change', ajustar);
@@ -4234,312 +4276,343 @@ async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
   const criar = h('button', { class: 'botao chamar' }, icone('documento'), 'Gerar');
   criar.addEventListener('click', () =>
     executar(criar, () => chamar('documentoGerar', { projetoId: projeto.value, tipo: tipo.value, mes: tipo.value === 'relatorio' ? mes.value : undefined }),
-      (r) => `${r.titulo} pronto${r.drive ? ' — e no Drive do cliente' : ''}`).then((r) => r && (fecharGaveta(), recarregar())));
+      (r) => `${r.titulo} pronto${r.drive ? ', e já está na pasta do cliente no Drive' : ''}.`).then((r) => r && (fecharGaveta(), recarregar())));
 
   abrirGaveta({
     rotulo: 'Documentos',
     titulo: 'Gerar documento',
-    subtitulo: 'Tudo sai do que já está cadastrado — nada é digitado de novo',
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'De onde'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Cliente', cliente), h('label', { class: 'campo' }, 'Projeto', projeto)),
-          h('div', { class: 'linha-campos', style: { 'margin-top': '10px' } }, h('label', { class: 'campo' }, 'Documento', tipo), campoMes),
-          explica)),
-    ],
+    subtitulo: 'Tudo sai do que já está cadastrado.',
+    miolo: h('div', { class: 'formulario' },
+      h('label', { class: 'campo' }, 'Cliente', cliente),
+      h('label', { class: 'campo' }, 'Projeto', projeto),
+      h('label', { class: 'campo' }, 'Documento', tipo),
+      explica,
+      campoMes),
     pe: [criar],
   });
+  (projetoId ? tipo : cliente).focus();
 }
 
-/** O que está nas pastas daquele cliente no Drive — só leitura, sob demanda. */
+/** O que está nas pastas do cliente no Drive, pasta por pasta: o app mostra e abre, sem copiar nada. */
+const pastasDoDrive = (r) => r.map((g) => grupo(g.nome,
+  g.arquivos.length
+    ? emLinhas(g.arquivos.map((x) => [
+        h('div', { class: 'estica' }, h('strong', {}, x.nome), h('small', {}, x.pasta ? 'pasta' : dataCurta(String(x.em || '').slice(0, 10)))),
+        x.link ? h('button', { class: 'botao pequeno secundario', 'aria-label': `Abrir ${x.nome}`, onclick: () => chamar('abrirLink', { url: x.link }) }, 'Abrir') : null]))
+    : h('p', { class: 'dica' }, g.erro ? 'Pasta ainda não criada.' : 'Vazia.'),
+  { fim: g.url ? h('button', { class: 'link-suave', onclick: () => chamar('abrirLink', { url: g.url }) }, 'Abrir a pasta') : null }));
+
 function abrirPastaDoCliente(c) {
   const miolo = h('div', {});
-  const buscar = h('button', { class: 'botao' }, icone('refazer'), 'Buscar no Drive');
-  buscar.addEventListener('click', () =>
-    executar(buscar, () => chamar('driveArquivos', { clienteId: c.id, marcaId: c.marcaId }), (r) => `${r.reduce((n, x) => n + x.arquivos.length, 0)} arquivos`)
-      .then((r) => {
-        if (!r) return;
-        miolo.replaceChildren(...r.map((grupo) => {
-          const abrirPasta = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), grupo.nome);
-          abrirPasta.addEventListener('click', () => grupo.url && chamar('abrirLink', { url: grupo.url }));
-          return h('div', { style: { 'margin-bottom': '12px' } },
-            h('div', { class: 'botoes' }, abrirPasta),
-            grupo.arquivos.length
-              ? h('ul', { class: 'historico' }, grupo.arquivos.map((a) => {
-                  const ab = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir');
-                  ab.addEventListener('click', () => a.link && chamar('abrirLink', { url: a.link }));
-                  return h('li', {}, h('strong', {}, a.nome), h('small', {}, a.pasta ? 'pasta' : dataCurta(String(a.em || '').slice(0, 10))), h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, ab));
-                }))
-              : h('p', { class: 'dica' }, grupo.erro ? 'Pasta ainda não criada.' : 'Vazia.'));
-        }));
-      }));
-
+  const buscar = h('button', { class: 'botao secundario' }, icone('refazer'), 'Buscar de novo');
+  buscar.addEventListener('click', () => {
+    miolo.replaceChildren(h('p', { class: 'dica' }, 'Procurando no Drive…'));
+    return executar(buscar, () => chamar('driveArquivos', { clienteId: c.id, marcaId: c.marcaId }), (r) => plural(r.reduce((n, x) => n + x.arquivos.length, 0), 'arquivo', 'arquivos'))
+      .then((r) => miolo.replaceChildren(...(r ? pastasDoDrive(r) : [h('p', { class: 'dica' }, 'Não consegui ler o Drive agora. O motivo está no aviso.')])));
+  });
   abrirGaveta({
-    rotulo: c.nome,
+    rotulo: [c.nome, c.empresa].filter(Boolean).join(' · '),
     titulo: 'Na pasta do Drive',
-    subtitulo: 'O app não copia nada: mostra o que está lá e abre',
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Documentos do cliente'),
-        h('div', { class: 'botoes' }, buscar), miolo),
-    ],
+    subtitulo: 'O app só mostra e abre. Os arquivos continuam no Drive.',
+    miolo,
+    pe: [buscar],
   });
   buscar.click();
 }
 
 // ── APRESENTAÇÃO DE IDENTIDADE VISUAL ────────────────────────────────────────
 
-async function telaApresentacao() {
-  const d = await chamar('apresentacoes');
+const capaDaApresentacao = (a) => {
+  const arte = ((a.artes || {}).logo || [])[0];
+  return arte ? h('img', { class: 'mini capa', src: `${enderecoLocal}/${arte.arquivo}`, alt: '', loading: 'lazy' }) : h('span', { class: 'mini capa vazia', 'aria-hidden': 'true' });
+};
+const situacaoDaApresentacao = (a) => (a.falta.length ? situacao('cliente', plural(a.falta.length, 'slide por fazer', 'slides por fazer')) : situacao('pronta', a.pdf ? 'PDF gerado' : 'Pronta'));
 
-  const nova = h('button', { class: 'botao chamar' }, icone('mais'), 'Nova apresentação');
-  nova.addEventListener('click', () => {
-    if (!d.projetos.length) return aviso('Nenhum projeto de identidade visual aberto.', 'erro');
-    const escolha = h('select', {}, d.projetos.map((p) => h('option', { value: p.id }, `${p.nome} · ${p.cliente}`)));
-    const criar = h('button', { class: 'botao chamar' }, icone('check'), 'Abrir o deck');
-    criar.addEventListener('click', () =>
-      executar(criar, () => chamar('apresentacaoNova', { projetoId: escolha.value }), 'Apresentação aberta').then((r) => r && (fecharGaveta(), recarregar())));
-    abrirGaveta({
-      rotulo: 'Identidade visual',
-      titulo: 'Nova apresentação',
-      subtitulo: 'O briefing preenche o que a cliente já contou',
-      miolo: [h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('div', { class: 'caixa' }, h('label', { class: 'campo' }, 'De qual projeto', escolha)))],
-      pe: [criar],
-    });
+function verApresentacao(a, classe) {
+  const b = h('button', { class: classe, 'aria-label': `Ver a apresentação ${a.titulo}` }, icone('olho'), 'Ver');
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    executar(b, () => chamar('apresentacaoVer', { id: a.id }), 'Abrindo a apresentação');
   });
-
-  const cartao = (a, i) => {
-    const pct = a.total ? Math.round((a.prontos / a.total) * 100) : 0;
-    const abrir = h('button', { class: 'botao pequeno secundario' }, icone('olho'), 'Ver o deck');
-    abrir.addEventListener('click', (e) => {
-      e.stopPropagation();
-      executar(abrir, () => chamar('apresentacaoVer', { id: a.id }), 'Abrindo…');
-    });
-    const pdf = h('button', { class: 'botao pequeno' }, icone('documento'), 'Salvar PDF');
-    pdf.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (a.falta.length && !await confirmarNaTela(`Ainda faltam ${a.falta.length} slides:\n\n• ${a.falta.map((x) => `${x.titulo}: ${x.o}`).join('\n• ')}\n\nGerar assim mesmo?`)) return;
-      executar(pdf, () => chamar('apresentacaoPdf', { id: a.id }), (r) => (r && r.drive ? 'PDF na pasta do cliente no Drive' : 'PDF salvo')).then((r) => r && recarregar());
-    });
-
-    return h('div', { class: 'cartao-contrato', style: { '--i': i }, onclick: () => abrirApresentacao(a.id) },
-      h('div', { class: 'topo' },
-        h('div', {}, h('strong', {}, a.titulo), h('span', {}, `${a.prontos} de ${a.total} slides`)),
-        h('div', { style: { 'text-align': 'right' } }, h('strong', {}, `${pct}%`))),
-      h('div', { style: { 'margin-top': '10px' } }, h('div', { class: 'barra' }, h('i', { style: { width: `${pct}%` } }))),
-      h('div', { class: 'linha-ciclo' },
-        a.temPosts ? h('span', { class: 'etiqueta verde' }, 'com posts') : null,
-        a.falta.length ? h('span', { class: 'etiqueta alerta' }, `faltam ${a.falta.length}`) : h('span', { class: 'etiqueta verde' }, 'pronto'),
-        a.pdf ? h('span', { class: 'etiqueta' }, 'PDF gerado') : null),
-      h('div', { class: 'botoes', style: { 'margin-top': '10px' } }, abrir, pdf));
-  };
-
-  return h('div', { class: 'tela' },
-    cabeca('Apresentações', `${d.lista.length} ${d.lista.length === 1 ? 'deck' : 'decks'}`, [nova]),
-    d.lista.length
-      ? h('div', { class: 'grade tres' }, d.lista.map(cartao))
-      : h('div', { class: 'vazio' },
-          h('strong', {}, 'Nenhuma apresentação ainda'),
-          'O deck nasce do briefing respondido: conceito, público, personalidade e cores proibidas já estão lá. Você acrescenta a paleta, as fontes e as artes.'));
+  return b;
 }
 
-/** A ficha do deck: o que falta em cada slide, e onde completar. */
-async function abrirApresentacao(id) {
-  const d = await chamar('apresentacoes');
-  const a = d.lista.find((x) => x.id === id);
-  if (!a) return;
+function salvarPdf(a, classe, depois) {
+  const b = h('button', { class: classe, 'aria-label': `Salvar o PDF de ${a.titulo}` }, icone('documento'), 'Salvar PDF');
+  b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (a.falta.length && !await confirmarNaTela(`Ainda falta:\n\n${a.falta.map((x) => `${x.titulo}: ${x.o}`).join('\n')}\n\nGerar assim mesmo?`, { sim: 'Gerar assim mesmo' })) return;
+    executar(b, () => chamar('apresentacaoPdf', { id: a.id }), (r) => (r.drive ? 'PDF na pasta do cliente no Drive' : `PDF salvo em ${r.destino}`)).then((r) => r && depois());
+  });
+  return b;
+}
 
-  // ── conceito
-  const conceito = h('textarea', { rows: 6, placeholder: 'O presente projeto de identidade visual foi desenvolvido para…' }, a.conceito);
-  const salvarConceito = h('button', { class: 'botao pequeno' }, 'Salvar o conceito');
-  salvarConceito.addEventListener('click', () =>
-    executar(salvarConceito, () => chamar('apresentacaoConceito', { id, texto: conceito.value }), 'Conceito guardado').then((r) => r !== undefined && atualizar()));
-
-  // ── paleta: de 3 a 6 cores, cada uma com nome e onde se usa
-  const linhasDeCor = (a.paleta.length ? a.paleta : [{ hex: '#000000', nome: '', uso: '' }, { hex: '#ffffff', nome: '', uso: '' }, { hex: '#888888', nome: '', uso: '' }]).map((c) => ({
-    hex: h('input', { type: 'color', value: c.hex || '#000000' }),
-    nome: h('input', { type: 'text', value: c.nome || '', placeholder: 'Laranja' }),
-    uso: h('input', { type: 'text', value: c.uso || '', placeholder: 'marca, fundos…' }),
+function novaApresentacao(d) {
+  if (!d.projetos.length) {
+    return abrirGaveta({
+      rotulo: 'Apresentações',
+      titulo: 'Nova apresentação',
+      miolo: h('p', {}, 'Ela nasce de um projeto de identidade visual, e não há nenhum aberto agora.'),
+      pe: h('button', { class: 'botao', onclick: () => { fecharGaveta(); return irPara('projetos'); } }, 'Ir para Projetos'),
+    });
+  }
+  const escolha = h('select', {}, d.projetos.map((p) => h('option', { value: p.id }, `${p.nome} · ${p.cliente}`)));
+  const criar = h('button', { class: 'botao chamar' }, icone('check'), 'Criar');
+  criar.addEventListener('click', () => executar(criar, () => chamar('apresentacaoNova', { projetoId: escolha.value }), 'Apresentação criada').then((id) => {
+    if (!id) return;
+    fecharGaveta();
+    recarregar();
+    abrirApresentacao(id);
   }));
-  const salvarPaleta = h('button', { class: 'botao pequeno' }, 'Salvar a paleta');
-  salvarPaleta.addEventListener('click', () =>
-    executar(salvarPaleta, () => chamar('apresentacaoPaleta', {
-      id,
-      cores: linhasDeCor.filter((l) => l.nome.value.trim()).map((l) => ({ hex: l.hex.value, nome: l.nome.value, uso: l.uso.value })),
-    }), 'Paleta guardada').then((r) => r && atualizar()));
+  abrirGaveta({
+    rotulo: 'Apresentações',
+    titulo: 'Nova apresentação',
+    subtitulo: 'O briefing respondido já preenche o que o cliente contou.',
+    miolo: h('div', { class: 'formulario' }, h('label', { class: 'campo' }, 'De qual projeto', escolha)),
+    pe: [criar],
+  });
+  escolha.focus();
+}
 
-  // ── tipografia
-  const fonteTitulos = h('input', { type: 'text', value: a.tipografia.display || '', placeholder: 'Supersonic Rocketship' });
-  const fonteTexto = h('input', { type: 'text', value: a.tipografia.texto || '', placeholder: 'SF Pro Display' });
-  const notaTitulos = h('textarea', { rows: 2, placeholder: 'é uma tipografia com personalidade marcante…' }, a.tipografia.notasDisplay);
-  const notaTexto = h('textarea', { rows: 2, placeholder: 'é uma sem serifa moderna, de alta legibilidade…' }, a.tipografia.notasTexto);
-  const salvarFontes = h('button', { class: 'botao pequeno' }, 'Salvar as fontes');
-  salvarFontes.addEventListener('click', () =>
-    executar(salvarFontes, () => chamar('apresentacaoFontes', { id, display: fonteTitulos.value, texto: fonteTexto.value, notasDisplay: notaTitulos.value, notasTexto: notaTexto.value }), 'Tipografia guardada').then((r) => r && atualizar()));
+async function telaApresentacao() {
+  const d = await chamar('apresentacoes');
+  const nova = () => novaApresentacao(d);
+  const linha = (a) => h('tr', { onclick: () => abrirApresentacao(a.id) },
+    h('td', {}, h('div', { class: 'com-mini' }, capaDaApresentacao(a), h('div', {}, nomeLink(a.titulo, null), a.temPosts ? h('small', {}, 'com posts') : null))),
+    h('td', {}, situacaoDaApresentacao(a)),
+    h('td', { class: 'n' }, `${a.prontos} de ${a.total}`),
+    h('td', { class: 'n' }, h('span', { class: 'botoes fim' }, verApresentacao(a, 'botao pequeno secundario'), salvarPdf(a, 'botao pequeno secundario', recarregar))));
+  return h('div', { class: 'tela' },
+    cabeca('Apresentações', 'A marca nova em até 14 slides, para mostrar ao cliente.', [h('button', { class: 'botao chamar', onclick: nova }, icone('mais'), 'Nova apresentação')]),
+    d.lista.length
+      ? h('table', { class: 'tabela-nova clicavel' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Apresentação'), h('th', {}, 'Situação'), h('th', { class: 'n' }, 'Slides'), h('th', {}, h('span', { class: 'so-leitor' }, 'Ações')))),
+          h('tbody', {}, d.lista.map(linha)))
+      : nada('parado', 'Nenhuma apresentação ainda.', 'Ela nasce do briefing respondido de um projeto de identidade visual. Você junta as cores, as letras e as artes.', h('button', { class: 'botao', onclick: nova }, icone('mais'), 'Nova apresentação')));
+}
 
-  // ── os slides, com o que falta em cada um
-  const linhaDoSlide = (s) => {
-    const arte = ['logo', 'construcao', 'versoes', 'usos', 'grafismos', 'aplicacoes', 'posts'].includes(s.id);
-    const subir = arte
-      ? (() => {
-          const b = h('button', { class: 'botao pequeno secundario' }, icone('subir'), s.artes.length ? 'Mais uma' : 'Subir arte');
-          b.addEventListener('click', () => executar(b, () => chamar('apresentacaoArte', { id, slideId: s.id }), 'Arte guardada').then((r) => r && atualizar()));
-          return b;
-        })()
-      : null;
-    const alternar = s.opcional
-      ? (() => {
-          const b = h('button', { class: 'botao pequeno secundario' }, 'Tirar do deck');
-          b.addEventListener('click', () => executar(b, () => chamar('apresentacaoSlide', { id, slideId: s.id, dentro: false }), 'Slide fora').then((r) => r && atualizar()));
-          return b;
-        })()
-      : null;
+/** Slide → a parte da ficha onde ele se preenche. */
+const PARTES_DO_SLIDE = { conceito: 'O conceito', cores: 'Paleta de cores', tipografia: 'Tipografia' };
+const SLIDES_COM_ARTE = ['logo', 'construcao', 'versoes', 'usos', 'grafismos', 'aplicacoes', 'posts'];
 
-    return h('li', {},
-      h('strong', {}, s.titulo),
-      h('span', { class: `etiqueta ${s.pronto ? 'verde' : s.opcional ? '' : 'alerta'}`, style: { 'margin-left': '8px' } }, s.pronto ? 'pronto' : `falta ${s.falta.join(' e ')}`),
-      s.artes.length ? h('small', {}, `${s.artes.length} arte(s)`) : null,
-      subir || alternar ? h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, subir, alternar) : null);
+/** A ficha da apresentação: o que falta em cada slide, e onde completar. */
+async function abrirApresentacao(id, { seAberta = false } = {}) {
+  const chave = `apresentacao|${id}`;
+  const d = await chamar('apresentacoes').catch((e) => aviso(e.message, 'erro'));
+  if (seAberta && !fichaAberta(chave)) return;
+  const a = d && d.lista.find((x) => x.id === id);
+  if (!a) return;
+  const devolver = guardarFicha(chave);
+  const atualizar = () => {
+    if (fichaAberta(chave)) void abrirApresentacao(id, { seAberta: true });
+    return recarregar();
+  };
+  /** O que foi salvo deixa de ser rascunho: a ficha redesenhada mostra o que ficou gravado. */
+  const salvar = (rotulo, campos, fn, aviso_) => {
+    const b = h('button', { class: 'botao secundario' }, rotulo);
+    b.addEventListener('click', () => executar(b, fn, aviso_).then((r) => {
+      if (r === undefined) return;
+      for (const el of campos()) delete el.dataset.solto;
+      atualizar();
+    }));
+    return b;
+  };
+  const solto = (nome, el) => { el.dataset.solto = nome; return el; };
+
+  const conceito = solto('conceito', h('textarea', { rows: 6, placeholder: 'A ideia por trás da marca, em um ou dois parágrafos.', value: a.conceito || '' }));
+
+  // De 3 a 6 cores, cada uma com nome e onde se usa. A linha acrescentada continua lá se a ficha se redesenhar.
+  const jaAbertas = fichaAberta(chave) ? document.querySelectorAll('#gaveta [data-solto^="cor-nome-"]').length : 0;
+  const cores = [];
+  const paleta = h('div', { class: 'itens-do-editor' });
+  const maisCor = h('button', { class: 'botao secundario pequeno', onclick: () => { novaCor(); cores[cores.length - 1].nome.focus(); } }, icone('mais'), 'Mais uma cor');
+  function novaCor(c = {}) {
+    const n = cores.length;
+    const l = {
+      hex: solto(`cor-hex-${n}`, h('input', { type: 'color', value: c.hex || '#888888' })),
+      nome: solto(`cor-nome-${n}`, h('input', { type: 'text', value: c.nome || '' })),
+      uso: solto(`cor-uso-${n}`, h('input', { type: 'text', value: c.uso || '', placeholder: 'fundo, destaque' })),
+    };
+    cores.push(l);
+    paleta.append(h('div', { class: 'linha-de-cor' }, h('label', { class: 'campo' }, 'Cor', l.hex), h('label', { class: 'campo' }, 'Nome', l.nome), h('label', { class: 'campo' }, 'Onde se usa', l.uso)));
+    maisCor.hidden = cores.length >= 6;
+  }
+  const quantas = Math.max(3, a.paleta.length, jaAbertas);
+  for (let i = 0; i < quantas; i += 1) novaCor(a.paleta[i]);
+
+  const letras = {
+    display: solto('letra-titulos', h('input', { type: 'text', value: a.tipografia.display || '' })),
+    notasDisplay: solto('porque-titulos', h('textarea', { rows: 2, value: a.tipografia.notasDisplay || '' })),
+    texto: solto('letra-texto', h('input', { type: 'text', value: a.tipografia.texto || '' })),
+    notasTexto: solto('porque-texto', h('textarea', { rows: 2, value: a.tipografia.notasTexto || '' })),
   };
 
-  const fora = d.slides.filter((s) => a.slidesFora.includes(s.id)).map((s) => {
-    const b = h('button', { class: 'botao pequeno secundario' }, s.titulo);
-    b.addEventListener('click', () => executar(b, () => chamar('apresentacaoSlide', { id, slideId: s.id, dentro: true }), 'Slide de volta').then((r) => r && atualizar()));
-    return b;
-  });
-
-  const verDeck = h('button', { class: 'botao secundario' }, icone('olho'), 'Ver o deck');
-  verDeck.addEventListener('click', () => executar(verDeck, () => chamar('apresentacaoVer', { id }), 'Abrindo…'));
-
-  function atualizar() {
-    fecharGaveta();
-    abrirApresentacao(id);
-    recarregar();
-  }
+  const mudar = (botao, fn, texto) => {
+    botao.addEventListener('click', () => executar(botao, fn, (r) => (r ? texto : null)).then((r) => r && r !== true && atualizar()));
+    return botao;
+  };
+  // "A marca nas redes" só conta quando tem post; sem esta linha não haveria onde subir o primeiro.
+  const noAr = new Map(a.slides.map((s) => [s.id, s]));
+  const naFicha = d.slides.filter((s) => !a.slidesFora.includes(s.id)).map((s) => noAr.get(s.id) || { ...s, artes: [], falta: [], pronto: false, semPosts: true });
+  const linhaDoSlide = (s, i) => {
+    const artes = s.id === 'posts' ? a.posts : s.artes;
+    const subir = SLIDES_COM_ARTE.includes(s.id)
+      ? mudar(h('button', { class: 'botao pequeno secundario', 'aria-label': `Subir arte em ${s.titulo}`, dados: { foco: `subir-${s.id}` } }, artes.length ? 'Mais uma' : 'Subir arte'), () => chamar('apresentacaoArte', { id, slideId: s.id }), 'Arte guardada') : null;
+    const tirar = s.opcional
+      ? mudar(h('button', { class: 'botao pequeno secundario', 'aria-label': `Tirar ${s.titulo} da apresentação`, dados: { foco: `tirar-${s.id}` } }, 'Tirar'), () => chamar('apresentacaoSlide', { id, slideId: s.id, dentro: false }), `${s.titulo} saiu da apresentação`) : null;
+    // O que não é arte se preenche mais embaixo: o botão leva até lá, aberto.
+    const escrever = PARTES_DO_SLIDE[s.id] ? h('button', { class: 'botao pequeno secundario', 'aria-label': `Preencher ${s.titulo}`, onclick: () => {
+      const parte = [...document.querySelectorAll('#gaveta details')].find((x) => x.dataset.secao === PARTES_DO_SLIDE[s.id]);
+      parte.open = true;
+      parte.scrollIntoView({ block: 'nearest' });
+      parte.querySelector('textarea, input[type="text"]').focus();
+    } }, s.pronto ? 'Mudar' : 'Preencher') : null;
+    return h('li', { class: 'linha slide' },
+      h('span', { class: 'data' }, String(i + 1)),
+      h('div', { class: 'estica' }, h('strong', {}, s.titulo), artes.length ? h('small', {}, plural(artes.length, 'arte', 'artes')) : null),
+      s.semPosts ? situacao('fila', 'Só entra com arte') : s.pronto ? situacao('pronta', 'Pronto') : situacao(s.opcional ? 'fila' : 'cliente', `${/^[ao]s /.test(s.falta[0]) ? 'Faltam' : 'Falta'} ${s.falta.join(' e ')}`),
+      h('span', { class: 'botoes' }, subir, escrever, tirar));
+  };
+  const fora = d.slides.filter((s) => a.slidesFora.includes(s.id)).map((s) =>
+    mudar(h('button', { class: 'botao pequeno secundario', dados: { foco: `voltar-${s.id}` } }, `Voltar ${s.titulo}`), () => chamar('apresentacaoSlide', { id, slideId: s.id, dentro: true }), `${s.titulo} voltou`));
 
   abrirGaveta({
-    rotulo: 'Identidade visual',
+    chave,
+    rotulo: 'Apresentação',
     titulo: a.titulo,
     subtitulo: `${a.prontos} de ${a.total} slides prontos`,
     larga: true,
     miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Os slides'),
-        h('ul', { class: 'historico' }, a.slides.map(linhaDoSlide)),
-        fora.length ? h('div', { style: { 'margin-top': '10px' } }, h('p', { class: 'dica' }, 'Fora do deck:'), h('div', { class: 'botoes' }, fora)) : null),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'O conceito'),
-        h('div', { class: 'caixa' },
-          h('p', { class: 'dica' }, 'A carta de abertura, que o cliente lê antes de ver a marca.'),
-          h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'Texto', conceito),
-          salvarConceito)),
-      h('section', { class: 'secao-gaveta', style: { '--i': 2 } }, h('h3', {}, 'Paleta'),
-        h('div', { class: 'caixa' },
-          h('p', { class: 'dica' }, 'De 3 a 6 cores. A mais colorida vira a cor do deck — assinatura, títulos e capa.'),
-          ...linhasDeCor.map((l) => h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Cor', l.hex), h('label', { class: 'campo' }, 'Nome', l.nome), h('label', { class: 'campo' }, 'Onde se usa', l.uso))),
-          salvarPaleta)),
-      h('section', { class: 'secao-gaveta', style: { '--i': 3 } }, h('h3', {}, 'Tipografia'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Títulos', fonteTitulos), h('label', { class: 'campo' }, 'Texto', fonteTexto)),
-          h('label', { class: 'campo', style: { margin: '10px 0' } }, 'Por que essa fonte nos títulos', notaTitulos),
-          h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'Por que essa fonte no texto', notaTexto),
-          salvarFontes)),
+      grupo('Slides', [
+        h('ul', { class: 'linhas' }, naFicha.map(linhaDoSlide)),
+        fora.length ? h('div', { class: 'botoes fora-da-apresentacao' }, h('span', { class: 'sub' }, 'Fora da apresentação:'), fora) : null,
+      ], { conta: naFicha.length }),
+      h('div', { class: 'partes-da-ficha' },
+        abreEFecha('O conceito', h('div', { class: 'formulario' },
+          h('label', { class: 'campo' }, 'O texto que o cliente lê antes de ver a marca', conceito),
+          h('div', { class: 'botoes' }, salvar('Salvar o conceito', () => [conceito], () => chamar('apresentacaoConceito', { id, texto: conceito.value }), 'Conceito salvo'))),
+        false, a.conceito ? null : 'falta'),
+        abreEFecha('Paleta de cores', h('div', { class: 'formulario' },
+          h('p', { class: 'dica', style: { margin: 0 } }, 'De 3 a 6. A mais viva colore a capa e os títulos. Cor sem nome não entra.'),
+          paleta,
+          h('div', { class: 'botoes' }, maisCor,
+            salvar('Salvar as cores', () => cores.flatMap((l) => [l.hex, l.nome, l.uso]), () => chamar('apresentacaoPaleta', { id, cores: cores.filter((l) => l.nome.value.trim()).map((l) => ({ hex: l.hex.value, nome: l.nome.value, uso: l.uso.value })) }), 'Cores salvas'))),
+        false, a.paleta.length ? a.paleta.map((c) => c.nome).join(', ') : 'faltam'),
+        abreEFecha('Tipografia', h('div', { class: 'formulario' },
+          h('p', { class: 'dica', style: { margin: 0 } }, 'As duas letras são precisas. O porquê é opcional.'),
+          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Letra dos títulos', letras.display), h('label', { class: 'campo' }, 'Letra do texto', letras.texto)),
+          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Por que esta nos títulos', letras.notasDisplay), h('label', { class: 'campo' }, 'Por que esta no texto', letras.notasTexto)),
+          h('div', { class: 'botoes' }, salvar('Salvar as letras', () => Object.values(letras), () => chamar('apresentacaoFontes', { id, ...Object.fromEntries(Object.entries(letras).map(([k, el]) => [k, el.value])) }), 'Letras salvas'))),
+        false, [a.tipografia.display, a.tipografia.texto].filter(Boolean).join(', ') || 'faltam')),
     ],
-    pe: [verDeck, botaoApagar('esta apresentação', 'apresentacaoApagar', { id }, () => (fecharGaveta(), irPara('apresentacoes')), { pequeno: false })],
+    pe: [
+      botaoApagar('esta apresentação', 'apresentacaoApagar', { id }, () => (fecharGaveta(), recarregar()), { pequeno: false }),
+      salvarPdf(a, 'botao secundario', atualizar),
+      verApresentacao(a, 'botao'),
+    ],
   });
+  devolver();
 }
 
 // ── MENSAIS (contratos recorrentes) ──────────────────────────────────────────
 
-const ESTADO_CICLO = { pago: 'verde', aberto: 'alerta', atrasado: 'perigo', futuro: '', pausado: '' };
+const mesPorExtenso = (m) => MESES[Number(m.slice(5, 7)) - 1];
+const nomeDoMes = (m) => `${maiuscula(mesPorExtenso(m))} de ${m.slice(0, 4)}`;
+const pecasDoMes = (feitas, combinadas) => (combinadas ? `${feitas} de ${combinadas}` : `${feitas}, sem limite`);
+
+/** `[cor, texto, atraso]`. O atraso de outro mês não some porque o deste foi pago. */
+function situacaoDoContrato(c, nomes) {
+  const mes = c.cicloDoMes;
+  const venceuEste = Boolean(mes && mes.estado === 'atrasado');
+  const outros = c.atrasados - (venceuEste ? 1 : 0);
+  const atraso = outros > 0 ? `${venceuEste ? 'mais ' : ''}${plural(outros, 'mês', 'meses')} em atraso` : '';
+  if (c.status !== 'ativo') return ['fila', nomes[c.status], atraso];
+  if (!mes) return ['fila', c.ciclosCorridos ? 'Prazo encerrado' : `Começa em ${diaEMes(c.inicio)}`, atraso];
+  if (mes.pago) return ['pronta', 'Pago', atraso];
+  const dia = Number(mes.vence.slice(8, 10));
+  return venceuEste ? ['atrasada', `Venceu dia ${dia}`, atraso] : ['cliente', `Vence dia ${dia}`, atraso];
+}
+
+function botaoRecebi(c, mes, depois) {
+  const b = h('button', { class: 'botao pequeno secundario', 'aria-label': `Recebi ${mesPorExtenso(mes)} de ${c.cliente}`, dados: { foco: `recebi-${c.id}-${mes}` } }, 'Recebi');
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    executar(b, () => chamar('contratoPago', { id: c.id, mes }), `Mensalidade de ${mesPorExtenso(mes)} recebida`).then((r) => r !== undefined && depois());
+  });
+  return b;
+}
+
+/** As mensais vendidas que ainda não viraram contrato, cada uma com o seu botão. */
+function faixaSemContrato(d) {
+  const lista = d.propostasMensais;
+  if (!lista.length) return null;
+  const botao = (p, rotulo) => {
+    const b = h('button', { class: 'botao pequeno secundario' }, rotulo);
+    b.addEventListener('click', () => executar(b, () => chamar('contratoDaProposta', { numero: p.numero }), 'Contrato criado. Confira o dia do vencimento.').then((id) => id && (recarregar(), abrirContrato(id))));
+    return b;
+  };
+  if (lista.length === 1) {
+    return h('div', { class: 'faixa-aviso' }, h('span', {}, h('strong', {}, lista[0].cliente), ` fechou ${semCentavos(real(lista[0].valor))} por mês e ainda não tem contrato.`), botao(lista[0], 'Criar o contrato'));
+  }
+  return h('div', { class: `faixa-aviso ${lista.length > 2 ? 'varias' : ''}` }, h('span', {}, h('strong', {}, `${lista.length} mensais fechadas`), ' ainda sem contrato. Criar o de:'),
+    h('div', { class: 'botoes' }, lista.map((p) => botao(p, `${p.cliente}, ${semCentavos(real(p.valor))}`))));
+}
 
 async function telaMensais() {
-  const d = await chamar('contratos');
+  const [d, { hoje }] = await Promise.all([chamar('contratos'), chamar('inicio')]);
   const r = d.receita;
-
-  const selos = h('div', { class: 'grade quatro' },
-    h('div', { class: 'selo verde', style: { '--i': 0 } }, h('small', {}, 'Todo mês'), contar(h('strong'), r.ativo, real), h('span', {}, `${r.contratos} ${r.contratos === 1 ? 'contrato' : 'contratos'} · ${r.clientes} ${r.clientes === 1 ? 'cliente' : 'clientes'}`)),
-    h('div', { class: 'selo', style: { '--i': 1 } }, h('small', {}, 'Recebido este mês'), contar(h('strong'), r.recebidoNoMes, real), h('span', {}, `de ${real(r.previstoNoMes)} previstos`)),
-    h('div', { class: `selo ${r.emAtraso ? 'grafite' : 'grafite'}`, style: { '--i': 2 } }, h('small', {}, 'Em atraso'), contar(h('strong'), r.emAtraso, real), h('span', {}, r.atrasados ? `${r.atrasados} ${r.atrasados === 1 ? 'mês' : 'meses'} sem entrar` : 'nada atrasado')),
-    h('div', { class: 'selo grafite', style: { '--i': 3 } }, h('small', {}, 'Falta este mês'), contar(h('strong'), r.faltaNoMes, real), h('span', {}, 'para fechar o previsto')),
-  );
-
-  const cartao = (c, i) => {
-    const ciclo = c.cicloDoMes;
-    const feitas = c.entreguesNoMes;
-    const combinadas = c.entregasPorCiclo;
-    const pct = combinadas ? Math.min(100, Math.round((feitas / combinadas) * 100)) : 0;
-
-    const receber = h('button', { class: 'botao pequeno' }, icone('dinheiro'), 'Recebi a mensalidade');
-    receber.addEventListener('click', (e) => {
-      e.stopPropagation();
-      executar(receber, () => chamar('contratoPago', { id: c.id, mes: ciclo ? ciclo.mes : undefined }), 'Mensalidade registrada').then((x) => x !== undefined && recarregar());
-    });
-
-    const entrega = h('button', { class: 'botao pequeno secundario' }, icone('mais'), 'Entrega');
-    entrega.addEventListener('click', (e) => {
-      e.stopPropagation();
-      perguntar({ titulo: 'Entrega do mês', rotulo: `O que você entregou para ${c.cliente}?`, dica: 'Carrossel de lançamento, Reels…' }).then((titulo) => {
-        if (!titulo) return;
-        executar(entrega, () => chamar('contratoEntrega', { id: c.id, titulo }), 'Entrega registrada').then((x) => x !== undefined && recarregar());
-      });
-    });
-
-    return h('div', { class: 'cartao-contrato', style: { '--i': i }, onclick: () => abrirContrato(c.id) },
-      h('div', { class: 'topo' },
-        h('div', {}, h('strong', {}, c.cliente), h('span', {}, c.servico)),
-        h('div', { style: { 'text-align': 'right' } }, h('strong', {}, `${real(c.valor)}`), h('span', {}, `todo dia ${c.diaCobranca}`))),
-      ciclo
-        ? h('div', { class: 'linha-ciclo' },
-            h('span', { class: `etiqueta ${ESTADO_CICLO[ciclo.estado] || ''}` }, `${mesCurto(ciclo.mes)} · ${ciclo.pago ? 'pago' : ciclo.estado === 'atrasado' ? 'venceu ' + dataCurta(ciclo.vence).slice(0, 5) : 'vence ' + dataCurta(ciclo.vence).slice(0, 5)}`),
-            c.atrasados ? h('span', { class: 'etiqueta perigo' }, `${c.atrasados} ${c.atrasados === 1 ? 'mês' : 'meses'} em atraso`) : null,
-            c.status !== 'ativo' ? h('span', { class: 'etiqueta' }, d.status[c.status]) : null)
-        : h('p', { class: 'dica', style: { margin: '6px 0 0' } }, 'sem ciclo neste mês'),
-      combinadas
-        ? h('div', { style: { 'margin-top': '10px' } },
-            h('div', { class: 'barra' }, h('i', { style: { width: `${pct}%` } })),
-            h('small', { class: 'dica', style: { margin: '4px 0 0', display: 'block' } }, `${feitas} de ${combinadas} peças entregues este mês`))
-        : h('small', { class: 'dica', style: { margin: '6px 0 0', display: 'block' } }, `${feitas} ${feitas === 1 ? 'peça entregue' : 'peças entregues'} este mês · sem limite combinado`),
-      h('div', { class: 'botoes', style: { 'margin-top': '10px' } }, ciclo && !ciclo.pago ? receber : null, entrega));
+  const mes = mesPorExtenso(hoje);
+  const linha = (c) => {
+    const [cor, texto, atraso] = situacaoDoContrato(c, d.status);
+    const devendo = c.cicloDoMes && !c.cicloDoMes.pago && c.cicloDoMes.estado !== 'pausado';
+    return h('tr', { onclick: () => abrirContrato(c.id) },
+      h('td', {}, nomeLink(c.cliente, null), h('small', {}, c.servico)),
+      h('td', {}, situacao(cor, texto), atraso ? h('small', { class: 'perigo-texto' }, atraso) : null),
+      h('td', {}, pecasDoMes(c.entreguesNoMes, c.entregasPorCiclo)),
+      h('td', { class: 'n' }, h('strong', {}, semCentavos(real(c.valor))), h('small', {}, `todo dia ${c.diaCobranca}`)),
+      h('td', { class: 'n' }, h('span', { class: 'botoes fim' }, devendo ? botaoRecebi(c, c.cicloDoMes.mes, recarregar) : null,
+        c.status === 'encerrado' ? null : h('button', { class: 'botao pequeno secundario', 'aria-label': `Guardar entrega de ${c.cliente}`, dados: { foco: `entrega-${c.id}` }, onclick: (e) => { e.stopPropagation(); guardarEntrega(c, recarregar); } }, 'Entrega'))));
   };
-
-  const novo = h('button', { class: 'botao chamar' }, icone('mais'), 'Novo contrato');
-  novo.addEventListener('click', () => novoContrato(d));
-
-  const corpo = d.lista.length
-    ? h('div', { class: 'grade tres' }, d.lista.map(cartao))
-    : h('div', { class: 'vazio' },
-        h('strong', {}, 'Nenhum cliente mensal ainda'),
-        'Contrato mensal é o piso do faturamento: ele se repete sem você vender de novo. Crie um a partir de uma proposta mensal fechada, ou à mão.');
-
+  const novo = () => novoContrato(d);
   return h('div', { class: 'tela' },
-    cabeca('Mensais', `${real(r.ativo)} por mês garantidos`, [novo]),
-    selos,
-    d.propostasMensais.length
-      ? h('section', { class: 'cartao', style: { '--i': 4, 'margin-top': '18px' } },
-          h('h2', {}, 'Propostas mensais fechadas sem contrato'),
-          h('p', { class: 'dica' }, 'Elas já foram vendidas — vire contrato para o app cobrar e contar as entregas.'),
-          h('div', { class: 'botoes' }, d.propostasMensais.map((p) => {
-            const b = h('button', { class: 'botao secundario pequeno' }, `${p.numero} · ${p.cliente} — ${real(p.valor)}/mês`);
-            b.addEventListener('click', () => executar(b, () => chamar('contratoDaProposta', { numero: p.numero }), 'Contrato criado').then((x) => x && recarregar()));
-            return b;
-          })))
-      : null,
-    h('div', { style: { 'margin-top': '18px' } }, corpo));
+    cabeca('Mensais', r.contratos ? `${plural(r.contratos, 'contrato ativo', 'contratos ativos')} de ${plural(r.clientes, 'cliente', 'clientes')}` : 'Quem paga todo mês, e o que você entregou.', [h('button', { class: 'botao chamar', onclick: novo }, icone('mais'), 'Novo contrato')]),
+    faixaSemContrato(d),
+    d.lista.length ? [
+      numerosEmFila([
+        ['Por mês', semCentavos(real(r.ativo))],
+        [`Recebido em ${mes}`, semCentavos(real(r.recebidoNoMes))],
+        [`Falta em ${mes}`, semCentavos(real(r.faltaNoMes))],
+        ['Em atraso', r.atrasados ? `${semCentavos(real(r.emAtraso))}, ${plural(r.atrasados, 'mês', 'meses')}` : 'nada'],
+      ]),
+      h('table', { class: 'tabela-nova clicavel mensais' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Cliente'), h('th', {}, maiuscula(mes)), h('th', {}, 'Peças'), h('th', { class: 'n' }, 'Valor'), h('th', {}, h('span', { class: 'so-leitor' }, 'Ações')))),
+        h('tbody', {}, d.lista.map(linha))),
+    ] : nada('parado', 'Nenhum cliente mensal ainda.', 'Quando alguém fecha um pacote por mês, o contrato e as mensalidades ficam aqui.', h('button', { class: 'botao', onclick: novo }, icone('mais'), 'Novo contrato')));
 }
 
 /** O cadastro do contrato, na gaveta: cliente, marca, valor, dia e o que foi combinado. */
 function novoContrato(d) {
+  if (!d.clientes.length) {
+    return abrirGaveta({
+      rotulo: 'Mensais',
+      titulo: 'Novo contrato mensal',
+      miolo: h('p', {}, 'Todo contrato é de um cliente, e você ainda não cadastrou nenhum.'),
+      pe: h('button', { class: 'botao', onclick: () => novoCliente() }, 'Cadastrar um cliente'),
+    });
+  }
   const cliente = h('select', {}, d.clientes.map((c) => h('option', { value: c.id }, [c.nome, c.empresa].filter(Boolean).join(' · '))));
   const marca = h('select', {});
   const desenharMarcas = () => {
     const c = d.clientes.find((x) => x.id === cliente.value);
     const ativas = (c ? c.marcas : []).filter((m) => m.ativo !== false);
-    marca.replaceChildren(h('option', { value: '' }, ativas.length ? 'Sem marca (pessoa)' : 'Este cliente não tem marca'), ...ativas.map((m) => h('option', { value: m.id }, m.nome)));
+    marca.replaceChildren(h('option', { value: '' }, 'Sem marca'), ...ativas.map((m) => h('option', { value: m.id }, m.nome)));
   };
   cliente.addEventListener('change', desenharMarcas);
   desenharMarcas();
 
-  const servico = h('input', { type: 'text', placeholder: 'Social media, Gestão de redes…' });
-  const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: '900' });
-  const entregas = h('input', { type: 'number', min: '1', placeholder: 'vazio = sem limite' });
+  const servico = h('input', { type: 'text', placeholder: 'Posts do mês' });
+  const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$' });
+  const entregas = h('input', { type: 'number', min: '1', placeholder: 'sem limite' });
   const dia = h('input', { type: 'number', min: '1', max: '31', value: '5' });
   const inicio = h('input', { type: 'date', value: hojeISO() });
   const meses = h('input', { type: 'number', min: '1', placeholder: 'sem prazo' });
@@ -4561,178 +4634,214 @@ function novoContrato(d) {
       recarregar();
     }));
 
+  const campo = (rotulo, el) => h('label', { class: 'campo' }, rotulo, el);
   abrirGaveta({
-    rotulo: 'Mensal',
-    titulo: 'Novo contrato',
-    subtitulo: 'O que se repete todo mês',
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'De quem'),
-        h('div', { class: 'caixa' }, h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Cliente', cliente), h('label', { class: 'campo' }, 'Marca', marca)))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'O combinado'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Serviço', servico), h('label', { class: 'campo' }, 'Valor por mês', valor)),
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Entregas por mês', entregas), h('label', { class: 'campo' }, 'Cobrança no dia', dia)),
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Início', inicio), h('label', { class: 'campo' }, 'Meses de contrato', meses)),
-          h('p', { class: 'dica' }, 'Sem meses combinados, o contrato corre até você encerrar.'))),
-    ],
+    rotulo: 'Mensais',
+    titulo: 'Novo contrato mensal',
+    miolo: h('div', { class: 'formulario' },
+      h('div', { class: 'linha-campos' }, campo('Cliente', cliente), campo('Marca', marca)),
+      campo('Serviço', servico),
+      h('div', { class: 'linha-campos' }, campo('Valor por mês', valor), campo('Peças por mês', entregas)),
+      h('div', { class: 'linha-campos de-3' }, campo('Vence dia', dia), campo('Começa em', inicio), campo('Meses', meses)),
+      h('p', { class: 'dica' }, 'Sem meses combinados, o contrato corre até você encerrar.')),
     pe: criar,
   });
+  cliente.focus();
 }
 
-async function abrirContrato(id) {
-  const d = await chamar('contratos');
-  const c = d.lista.find((x) => x.id === id);
-  if (!c) return;
+function guardarEntrega(c, depois) {
+  const deThumb = /thumb/i.test(c.servico);
+  const titulo = h('input', { type: 'text', placeholder: deThumb ? 'Nome do vídeo' : 'Carrossel de lançamento' });
+  const tipo = h('select', {}, ['post', 'carrossel', 'reels', 'story', 'thumbnail', 'arte', 'outro'].map((x) => h('option', { value: x, selected: deThumb && x === 'thumbnail' }, x)));
+  const em = h('input', { type: 'date', value: hojeISO() });
+  const guardar = h('button', { class: 'botao chamar' }, icone('check'), 'Guardar entrega');
+  guardar.addEventListener('click', () => {
+    if (!titulo.value.trim()) {
+      titulo.focus();
+      return aviso('Escreva o que saiu.', 'erro');
+    }
+    return executar(guardar, () => chamar('contratoEntrega', { id: c.id, titulo: titulo.value, tipo: tipo.value, em: em.value }), 'Entrega guardada').then((r) => r && (voltarGaveta(), depois()));
+  });
+  abrirGaveta({
+    rotulo: c.cliente,
+    titulo: 'O que você entregou?',
+    subtitulo: `${maiuscula(c.servico)}. Conta no mês da data.`,
+    miolo: h('div', { class: 'formulario' },
+      h('label', { class: 'campo' }, 'O que saiu', titulo),
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Tipo', tipo), h('label', { class: 'campo' }, 'Quando', em))),
+    pe: [guardar],
+  });
+  titulo.focus();
+}
 
-  const acao = (rotulo, classe, fn, confirmar) => {
-    const b = h('button', { class: `botao pequeno ${classe}` }, rotulo);
+async function abrirContrato(id, { seAberta = false } = {}) {
+  const chave = `contrato|${id}`;
+  const d = await chamar('contratos').catch((e) => aviso(e.message, 'erro'));
+  if (seAberta && !fichaAberta(chave)) return;
+  const c = d && d.lista.find((x) => x.id === id);
+  if (!c) return;
+  const devolver = guardarFicha(chave);
+  const atualizar = () => {
+    if (fichaAberta(chave)) void abrirContrato(id, { seAberta: true });
+    return recarregar();
+  };
+
+  const linhaDoMes = (x) => [
+    h('div', { class: 'estica' }, h('strong', {}, nomeDoMes(x.mes)), h('small', {}, `vence ${diaEMes(x.vence)}, ${x.entregasPorCiclo ? `${x.entregues} de ${x.entregasPorCiclo} peças` : plural(x.entregues, 'peça', 'peças')}`)),
+    x.pago ? situacao('pronta', `Pago em ${diaEMes(x.pagoEm)}`) : x.estado === 'atrasado' ? situacao('atrasada', 'Em atraso') : x.estado === 'aberto' ? situacao('cliente', 'A receber') : situacao('fila', x.estado === 'pausado' ? 'Pausado' : 'Ainda não chegou'),
+    // Mês que ainda não chegou não se recebe por aqui, como antes.
+    x.pago || x.estado === 'futuro' ? null : botaoRecebi(c, x.mes, atualizar)];
+  // No contrato pausado, o mês que não chegou também vem como "pausado".
+  const aindaVem = (x) => x.estado === 'futuro' || (x.estado === 'pausado' && Boolean(c.cicloDoMes) && x.mes > c.cicloDoMes.mes);
+  const corridos = c.ciclos.filter((x) => !aindaVem(x)).reverse();
+  const proximos = c.ciclos.filter(aindaVem);
+
+  const estado = (acao, rotulo, feito, pergunta = null) => {
+    const b = h('button', { class: 'botao secundario' }, rotulo);
     b.addEventListener('click', async () => {
-      if (confirmar && !await confirmarNaTela(confirmar)) return;
-      fn(b);
+      if (pergunta && !await confirmarNaTela(pergunta, { sim: rotulo })) return;
+      executar(b, () => chamar('contratoEstado', { id, acao }), feito).then((r) => r && atualizar());
     });
     return b;
   };
+  const renovar = h('button', { class: 'botao secundario' }, icone('relogio'), 'Renovar por 6 meses');
+  renovar.addEventListener('click', () => executar(renovar, () => chamar('contratoRenovar', { id, meses: 6 }), 'Contrato renovado por 6 meses').then((r) => r && atualizar()));
 
-  const renovar = acao('Renovar por 6 meses', 'secundario', (b) =>
-    executar(b, () => chamar('contratoRenovar', { id, meses: 6 }), 'Contrato renovado').then((r) => r && (fecharGaveta(), recarregar())));
-  const mudarEstado = (nome, rotulo, pergunta) => acao(rotulo, nome === 'encerrar' ? 'perigo' : 'secundario', (b) =>
-    executar(b, () => chamar('contratoEstado', { id, acao: nome }), `Contrato ${rotulo.toLowerCase()}`).then((r) => r && (fecharGaveta(), recarregar())), pergunta);
-
-  const ehThumb = /thumb/i.test(String((c && c.servico) || ''));
-  const titulo = h('input', { type: 'text', placeholder: ehThumb ? 'Thumb — nome do vídeo' : 'Post carrossel — lançamento' });
-  const tipo = h('select', {}, ['post', 'carrossel', 'reels', 'story', 'thumbnail', 'arte', 'outro'].map((x) => h('option', { value: x, selected: ehThumb && x === 'thumbnail' }, x)));
-  const quando = h('input', { type: 'date', value: hojeISO() });
-  const guardar = h('button', { class: 'botao' }, icone('mais'), 'Guardar entrega');
-  guardar.addEventListener('click', () =>
-    executar(guardar, () => chamar('contratoEntrega', { id, titulo: titulo.value, tipo: tipo.value, em: quando.value }), 'Entrega registrada').then((r) => {
-      if (!r) return;
-      fecharGaveta();
-      recarregar();
-    }));
-
+  const entregas = c.entregas.slice().sort((a, b) => String(b.em).localeCompare(String(a.em)));
+  const [cor, texto, atraso] = situacaoDoContrato(c, d.status);
   abrirGaveta({
-    rotulo: d.status[c.status],
-    titulo: c.servico,
-    subtitulo: `${c.cliente} · ${real(c.valor)}/mês · cobrança dia ${c.diaCobranca}${c.terminaEm ? ` · até ${mesCurto(c.terminaEm)}` : ' · sem prazo'}`,
+    chave,
+    rotulo: 'Contrato mensal',
+    titulo: c.cliente,
+    subtitulo: c.servico,
     miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Os meses'),
-        h('div', { class: 'caixa' }, c.ciclos.map((x) => {
-          const pagar = h('button', { class: 'botao pequeno' }, 'Recebi');
-          pagar.addEventListener('click', () => executar(pagar, () => chamar('contratoPago', { id, mes: x.mes }), `${mesCurto(x.mes)} recebido`).then((r) => r !== undefined && (fecharGaveta(), recarregar())));
-          return h('div', { class: 'opcao-linha' },
-            h('div', {}, h('strong', {}, mesCurto(x.mes)), h('div', { class: 'dica', style: { margin: 0 } }, `vence ${dataCurta(x.vence)}${c.entregasPorCiclo ? ` · ${x.entregues}/${c.entregasPorCiclo} peças` : ''}`)),
-            h('div', { style: { 'text-align': 'right' } },
-              h('span', { class: `etiqueta ${ESTADO_CICLO[x.estado] || ''}` }, x.pago ? `pago ${dataCurta(x.pagoEm).slice(0, 5)}` : x.estado),
-              x.pago || x.estado === 'futuro' ? null : h('div', { style: { 'margin-top': '6px' } }, pagar)));
-        }))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Peças entregues'),
-        c.entregas.length
-          ? h('ul', { class: 'historico' }, c.entregas.slice().reverse().map((e) => h('li', {}, h('strong', {}, e.titulo), ` — ${e.tipo}`, h('small', {}, dataCurta(e.em)))))
-          : h('p', { class: 'dica' }, 'Nenhuma peça registrada ainda.'),
-        h('div', { class: 'caixa', style: { 'margin-top': '10px' } },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'O que saiu', titulo), h('label', { class: 'campo' }, 'Tipo', tipo), h('label', { class: 'campo' }, 'Quando', quando)),
-          guardar)),
-      c.historico.length
-        ? h('section', { class: 'secao-gaveta', style: { '--i': 2 } }, h('h3', {}, 'Histórico'),
-            h('ul', { class: 'historico' }, c.historico.map((x) => h('li', {}, x.texto, h('small', {}, dataCurta(x.em))))))
-        : null,
-      h('section', { class: 'secao-gaveta', style: { '--i': 3 } }, h('h3', {}, 'O contrato'),
-        h('div', { class: 'botoes' },
-          renovar,
-          c.status === 'ativo' ? mudarEstado('pausar', 'Pausar') : mudarEstado('retomar', 'Retomar'),
-          c.status === 'encerrado' ? null : mudarEstado('encerrar', 'Encerrar', 'Encerrar este contrato? Os meses já corridos continuam no histórico.'),
-          botaoApagar('este contrato', 'contratoApagar', { id }, () => (fecharGaveta(), irPara('mensais'))))),
+      h('div', { class: 'situacao-da-ficha' }, situacao(cor, texto), atraso ? h('span', { class: 'perigo-texto' }, atraso) : null,
+        h('button', { class: 'link-suave', onclick: () => abrirCliente(c.clienteId) }, 'Ver o cliente')),
+      numerosEmFila([['Por mês', semCentavos(real(c.valor))], ['Vence', `dia ${c.diaCobranca}`], ['Vai até', c.terminaEm ? mesCurto(c.terminaEm) : 'sem prazo'], ['Peças no mês', pecasDoMes(c.entreguesNoMes, c.entregasPorCiclo)]]),
+      grupo('Os meses', [
+        corridos.length ? emLinhas(corridos.map(linhaDoMes)) : h('p', { class: 'dica' }, 'Nenhum mês correu ainda.'),
+        proximos.length ? abreEFecha('Próximos meses', emLinhas(proximos.map(linhaDoMes)), false, String(proximos.length)) : null,
+      ]),
+      grupo('Peças entregues', entregas.length
+        ? emLinhas(entregas.map((x) => [h('span', { class: 'data' }, diaEMes(x.em)), h('div', { class: 'estica' }, x.titulo, h('small', {}, x.tipo))]))
+        : h('p', { class: 'dica' }, 'Nenhuma peça guardada ainda.'),
+      { conta: entregas.length || null, fim: h('button', { class: 'botao pequeno secundario', onclick: () => guardarEntrega(c, recarregar) }, 'Guardar entrega') }),
+      grupo('O contrato', h('div', { class: 'botoes' }, renovar,
+        c.status === 'ativo' ? estado('pausar', 'Pausar', 'Contrato pausado') : estado('retomar', 'Retomar', 'Contrato de volta'),
+        c.status === 'encerrado' ? null : estado('encerrar', 'Encerrar', 'Contrato encerrado', 'Encerrar este contrato? Os meses que já correram continuam no histórico.'))),
+      c.historico.length ? abreEFecha('Histórico', emLinhas(c.historico.slice().reverse().map((x) => [h('span', { class: 'data' }, diaEMes(x.em)), h('span', { class: 'estica' }, maiuscula(x.texto))]))) : null,
     ],
+    pe: [botaoApagar('este contrato', 'contratoApagar', { id }, () => (fecharGaveta(), recarregar()), { pequeno: false })],
+    aoVoltar: () => void abrirContrato(id, { seAberta: true }),
   });
+  devolver();
 }
 
 // ── PORTFÓLIO ────────────────────────────────────────────────────────────────
 
 function etiquetaRede(l) {
   const nome = l.rede === 'instagram' ? 'Instagram' : 'Behance';
-  return h('button', { class: `rede ${l.rede}`, title: l.url, onclick: (e) => { e.stopPropagation(); chamar('abrirLink', { url: l.url }); } }, h('i', {}, l.rede === 'instagram' ? 'IG' : 'Bē'), nome);
+  return h('button', { class: `rede ${l.rede}`, title: l.url, 'aria-label': `Abrir no ${nome}`, onclick: (e) => { e.stopPropagation(); chamar('abrirLink', { url: l.url }); } }, h('i', { 'aria-hidden': 'true' }, l.rede === 'instagram' ? 'IG' : 'Bē'), nome);
+}
+const enderecoCurto = (url) => url.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '');
+const etiquetaSite = (x) => h('button', { class: 'rede', title: x.url, 'aria-label': `Abrir o site de ${x.nome}`, onclick: (e) => { e.stopPropagation(); chamar('abrirLink', { url: x.url }); } }, h('i', { 'aria-hidden': 'true' }, 'www'), h('span', {}, enderecoCurto(x.url)));
+const capaDoTrabalho = (x) => (x.capa ? h('img', { class: 'mini capa', src: x.capa, alt: '', loading: 'lazy' }) : h('span', { class: 'mini capa vazia', 'aria-hidden': 'true' }));
+
+/** Dentro ou fora das propostas novas. As que já foram feitas guardam a sua cópia. */
+function chaveNasPropostas(x, depois) {
+  const dentro = x.ativo !== false;
+  const b = h('button', { class: 'interruptor', role: 'switch', 'aria-checked': String(dentro), 'aria-label': `${x.nome} nas propostas`, dados: { foco: `dentro-${x.id}` } }, h('i', {}));
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    executar(b, () => chamar('portfolioAtivo', { id: x.id, ativo: !dentro }), dentro ? `${x.nome} saiu das próximas propostas` : `${x.nome} volta a entrar nas propostas`).then((r) => r !== undefined && depois());
+  });
+  return b;
 }
 
 async function telaPortfolio() {
   const d = await chamar('portfolio');
   const ativos = d.lista.filter((x) => x.ativo !== false);
-  const cartoes = d.lista.map((x, i) => {
+  const linha = (x) => {
     const posicao = ativos.indexOf(x) + 1;
-    const fora = x.ativo === false;
-    const mover = (delta) => executar(null, () => chamar('portfolioMover', { id: x.id, posicao: posicao + delta })).then((r) => r && recarregar());
-    const alternar = h('button', { class: 'botao pequeno secundario' }, fora ? 'Voltar' : 'Tirar');
-    alternar.addEventListener('click', () => executar(alternar, () => chamar('portfolioAtivo', { id: x.id, ativo: fora })).then((r) => r !== undefined && recarregar()));
-    const ehSite = x.tipo === 'site';
-    const refazer = ehSite ? h('button', { class: 'icone', title: x.capa ? 'Tirar o print de novo' : 'Tirar o print' }, icone('refazer')) : null;
-    if (refazer) refazer.addEventListener('click', () => executar(refazer, () => chamar('portfolioSitePrint', { id: x.id, refazer: true }), 'Print novo').then((r) => r && recarregar()));
-    return h('article', { class: `projeto ${fora ? 'fora' : ''}`, style: { '--i': i } },
-      h('div', { class: 'capa' }, x.capa ? h('img', { src: x.capa, alt: x.nome, loading: 'lazy' }) : ehSite ? h('div', { class: 'sem-capa' }, 'Sem print ainda') : null, fora ? null : h('span', { class: 'ordem' }, posicao)),
-      h('div', { class: 'corpo' },
-        h('strong', {}, x.nome),
-        h('div', { class: 'links' },
-          ehSite ? h('button', { class: 'rede', title: x.url, onclick: (e) => { e.stopPropagation(); chamar('abrirLink', { url: x.url }); } }, h('i', {}, 'www'), x.url.replace(/^https:\/\//, '').replace(/\/$/, '')) : null,
-          x.links.map(etiquetaRede), fora ? h('span', { class: 'etiqueta' }, 'fora das propostas') : null),
-        h('div', { class: 'controles' },
-          fora ? null : h('button', { class: 'icone', title: 'Mais para o começo', disabled: posicao <= 1, onclick: () => mover(-1) }, icone('esquerda')),
-          fora ? null : h('button', { class: 'icone', title: 'Mais para o fim', disabled: posicao >= ativos.length, onclick: () => mover(1) }, icone('direita')),
-          refazer,
-          h('button', { class: 'icone', title: 'Ligar a um link do Behance ou Instagram', onclick: () => vincularProjeto(x) }, icone('link')),
-          alternar)));
-  });
+    // Na ponta o botão fica, sem ação: se ele sumisse ou desligasse, o teclado perderia o lugar.
+    const mover = (delta, nomeIcone, rotulo) => {
+      const parado = posicao + delta < 1 || posicao + delta > ativos.length;
+      const b = h('button', { class: 'icone', title: rotulo, 'aria-label': `${rotulo}: ${x.nome}`, 'aria-disabled': parado ? 'true' : null, dados: { foco: `mover${delta}-${x.id}` } }, icone(nomeIcone));
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!parado) executar(null, () => chamar('portfolioMover', { id: x.id, posicao: posicao + delta })).then((r) => r && recarregar());
+      });
+      return b;
+    };
+    return h('tr', { onclick: () => abrirTrabalho(x.id) },
+      h('td', {}, h('div', { class: 'com-mini' }, capaDoTrabalho(x), h('div', {}, nomeLink(x.nome, null), x.tipo === 'site' && !x.capa ? h('small', {}, 'sem print ainda') : null))),
+      h('td', {}, x.tipo === 'site' || x.links.length ? h('div', { class: 'redes' }, x.tipo === 'site' ? etiquetaSite(x) : null, x.links.map(etiquetaRede)) : h('span', { class: 'sub' }, 'nenhum')),
+      h('td', {}, chaveNasPropostas(x, recarregar)),
+      h('td', { class: 'n' }, posicao ? h('span', { class: 'ordem' }, h('b', {}, String(posicao)), mover(-1, 'subir', 'Mais para o começo'), mover(1, 'descer', 'Mais para o fim')) : null));
+  };
+  const adicionar = () => adicionarAoPortfolio();
   return h('div', { class: 'tela' },
-    cabeca('Portfólio', `${ativos.length} ${ativos.length === 1 ? 'projeto entra' : 'projetos entram'} nas propostas, nesta ordem`, [
-      h('button', { class: 'botao secundario', onclick: siteNoPortfolio }, icone('mais'), 'Site'),
-      h('button', { class: 'botao secundario', onclick: projetoDeFora }, icone('mais'), 'Projeto de fora'),
-      h('button', { class: 'botao secundario', onclick: () => colarLink() }, icone('link'), 'Colar link'),
-      h('button', { class: 'botao chamar', onclick: doBehance }, 'Do Behance'),
-    ]),
+    cabeca('Portfólio', d.lista.length ? (ativos.length ? `${plural(ativos.length, 'trabalho entra', 'trabalhos entram')} nas propostas, nesta ordem.` : 'Nenhum trabalho entra nas propostas agora.') : 'Os trabalhos que aparecem nas suas propostas.', [h('button', { class: 'botao chamar', onclick: adicionar }, icone('mais'), 'Adicionar')]),
     d.sitePendente ? faixaSitePendente() : null,
-    cartoes.length ? h('div', { class: 'galeria' }, cartoes) : h('div', { class: 'vazio' }, h('strong', {}, 'Nenhum projeto ainda'), 'Ponha aqui os trabalhos que você quer mostrar nas propostas.'));
+    d.lista.length
+      ? h('table', { class: 'tabela-nova clicavel portfolio' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Trabalho'), h('th', {}, 'Links'), h('th', {}, 'Nas propostas'), h('th', { class: 'n' }, 'Ordem'))),
+          h('tbody', {}, d.lista.map(linha)))
+      : nada('parado', 'Nenhum trabalho ainda.', 'Traga do Behance, cole um link, ponha um site ou suba uma imagem.', h('button', { class: 'botao', onclick: adicionar }, icone('mais'), 'Adicionar')));
+}
+
+function adicionarAoPortfolio() {
+  const opcao = (nome, nomeIcone, fazer) => h('button', { class: 'botao secundario', onclick: fazer }, icone(nomeIcone), nome);
+  abrirGaveta({
+    rotulo: 'Portfólio',
+    titulo: 'Adicionar um trabalho',
+    miolo: h('div', { class: 'menu-da-ficha' },
+      opcao('Trazer do Behance', 'refazer', doBehance),
+      opcao('Colar um link do Behance ou Instagram', 'link', () => colarLink()),
+      opcao('Pôr um site', 'olho', siteNoPortfolio),
+      opcao('Subir uma imagem', 'subir', projetoDeFora)),
+  });
 }
 
 async function doBehance() {
-  const lista = h('div', { class: 'lista-behance' }, h('div', { class: 'carregando-tela', style: { 'min-height': '200px' } }));
-  abrirGaveta({ rotulo: 'Portfólio', titulo: 'Projetos do Behance', subtitulo: 'Lidos do seu perfil público agora. Os que já estão no portfólio vêm marcados.', miolo: lista });
+  const lista = h('div', {}, h('p', { class: 'dica' }, 'Lendo o seu perfil…'));
+  abrirGaveta({ rotulo: 'Portfólio', titulo: 'Projetos do Behance', subtitulo: 'Lidos agora, do seu perfil público.', miolo: lista });
   try {
     const itens = await chamar('portfolioBehance');
-    lista.replaceChildren(...itens.map((x, i) => {
-      const trazer = h('button', { class: 'botao pequeno' }, 'Trazer');
-      trazer.addEventListener('click', () => colarLink(x.url));
-      return h('div', { class: 'item-behance', style: { '--i': i } },
-        h('div', {}, h('strong', {}, x.nomeProvavel), h('span', {}, x.dono ? `no portfólio como "${x.dono.nome}"` : x.url.replace('https://www.', ''))),
-        x.dono ? h('span', { class: 'etiqueta verde' }, icone('check'), 'no portfólio') : trazer);
-    }));
+    lista.replaceChildren(itens.length ? emLinhas(itens.map((x) => [
+      h('div', { class: 'estica' }, h('strong', {}, x.nomeProvavel), h('small', {}, x.dono ? `no portfólio como "${x.dono.nome}"` : enderecoCurto(x.url))),
+      x.dono ? situacao('pronta', 'No portfólio') : h('button', { class: 'botao pequeno secundario', 'aria-label': `Trazer ${x.nomeProvavel}`, onclick: () => colarLink(x.url) }, 'Trazer')]))
+      : h('p', { class: 'dica' }, 'Nenhum projeto público no seu perfil.'));
   } catch (erro) {
-    lista.replaceChildren(h('div', { class: 'vazio' }, h('strong', {}, 'O Behance não respondeu'), erro.message));
+    lista.replaceChildren(nada('pensativo', 'Não consegui ler o Behance.', maiuscula(erro.message), h('button', { class: 'botao secundario', onclick: () => colarLink() }, 'Colar um link')));
   }
 }
 
+const entrouNoPortfolio = (r) => {
+  if (!r) return;
+  fecharGaveta();
+  return irPara('portfolio');
+};
+
 function colarLink(url = '') {
-  const endereco = h('input', { type: 'url', value: url, placeholder: 'https://www.behance.net/gallery/... ou https://www.instagram.com/p/...' });
-  const ler = h('button', { class: 'botao' }, 'Ler link');
+  const endereco = h('input', { type: 'url', value: url, placeholder: 'https://' });
+  const ler = h('button', { class: 'botao secundario' }, 'Ler o link');
   const previa = h('div', {});
   const pe = h('div', { class: 'botoes' });
 
   const mostrar = (lido) => {
+    const doInstagram = lido.tipo.startsWith('instagram');
     const nome = h('input', { type: 'text', value: lido.titulo || '' });
-    const importarBotao = h('button', { class: 'botao chamar' }, icone('check'), 'Colocar no portfólio');
-    const escolher = h('button', { class: 'botao secundario' }, lido.imagem ? 'Usar outra imagem' : 'Escolher imagem');
-    const concluir = async (botao, escolherArquivo) => {
-      const r = await executar(botao, () => chamar('portfolioImportar', { lido, nome: nome.value, escolherArquivo }), (x) => (x ? `${x.nome} entrou no portfólio` : null));
-      if (r) {
-        fecharGaveta();
-        irPara('portfolio');
-      }
-    };
-    importarBotao.addEventListener('click', () => concluir(importarBotao, false));
+    const importar = h('button', { class: 'botao chamar', disabled: !lido.imagem }, icone('check'), 'Pôr no portfólio');
+    const escolher = h('button', { class: `botao ${lido.imagem ? 'secundario' : ''}` }, lido.imagem ? 'Usar outra imagem' : 'Escolher a imagem');
+    const concluir = (botao, escolherArquivo) => executar(botao, () => chamar('portfolioImportar', { lido, nome: nome.value, escolherArquivo }), (x) => (x ? `${x.nome} entrou no portfólio` : null)).then(entrouNoPortfolio);
+    importar.addEventListener('click', () => concluir(importar, false));
     escolher.addEventListener('click', () => concluir(escolher, true));
-    if (!lido.imagem) importarBotao.disabled = true;
-    previa.replaceChildren(h('div', { class: 'previa-link' },
-      lido.imagem ? h('img', { src: lido.imagem, alt: '' }) : h('div', { class: 'sem-capa' }, 'O link não trouxe a capa. Escolha a imagem no computador.'),
-      h('div', {}, h('span', { class: `rede ${lido.tipo.startsWith('instagram') ? 'instagram' : ''}` }, h('i', {}, lido.tipo.startsWith('instagram') ? 'IG' : 'Bē'), lido.tipo.startsWith('instagram') ? 'Instagram' : 'Behance'),
-        h('label', { class: 'campo', style: { 'margin-top': '12px' } }, 'Nome no portfólio', nome),
-        h('p', { class: 'dica', style: { margin: '8px 0 0' } }, lido.url))));
-    pe.replaceChildren(escolher, importarBotao);
+    previa.replaceChildren(h('div', { class: 'formulario' },
+      lido.imagem ? h('img', { class: 'capa-grande', src: lido.imagem, alt: '' }) : h('p', { class: 'dica', style: { margin: 0 } }, 'O link não trouxe a capa. Escolha a imagem no computador.'),
+      h('p', { class: 'sub', style: { margin: 0 } }, `${doInstagram ? 'Instagram' : 'Behance'}: ${enderecoCurto(lido.url)}`),
+      h('label', { class: 'campo' }, 'Nome no portfólio', nome)));
+    pe.replaceChildren(escolher, importar);
   };
 
   ler.addEventListener('click', () => executar(ler, () => chamar('portfolioLerLink', { url: endereco.value })).then((lido) => lido && mostrar(lido)));
@@ -4740,9 +4849,9 @@ function colarLink(url = '') {
 
   abrirGaveta({
     rotulo: 'Portfólio',
-    titulo: 'Projeto a partir de um link',
-    subtitulo: 'Projeto do Behance ou post do Instagram. O link fica guardado no projeto.',
-    miolo: [h('div', { class: 'linha-acao', style: { 'margin-top': '0' } }, h('label', { class: 'campo' }, 'Link', endereco), ler), h('div', { style: { 'margin-top': '16px' } }, previa)],
+    titulo: 'Colar um link',
+    subtitulo: 'De um projeto do Behance ou de um post do Instagram. O link fica guardado no trabalho.',
+    miolo: [h('div', { class: 'linha-acao', style: { margin: '0 0 18px' } }, h('label', { class: 'campo' }, 'Link', endereco), ler), previa],
     pe: [pe],
   });
   if (url) ler.click();
@@ -4750,67 +4859,83 @@ function colarLink(url = '') {
 }
 
 function projetoDeFora() {
-  const nome = h('input', { type: 'text', placeholder: 'ex.: Identidade visual Lume' });
-  const escolher = h('button', { class: 'botao chamar' }, 'Escolher imagem e salvar');
-  escolher.addEventListener('click', async () => {
-    const r = await executar(escolher, () => chamar('portfolioNovo', { nome: nome.value }), (x) => (x ? `${x.nome} entrou no portfólio` : null));
-    if (r) {
-      fecharGaveta();
-      irPara('portfolio');
-    }
-  });
-  abrirGaveta({ rotulo: 'Portfólio', titulo: 'Projeto de fora', subtitulo: 'Um trabalho que não está no Behance nem no Instagram: uma arte inteira, até 1600 px.', miolo: [h('label', { class: 'campo' }, 'Nome', nome)], pe: [escolher] });
+  const nome = h('input', { type: 'text', placeholder: 'Identidade visual Lume' });
+  const escolher = h('button', { class: 'botao chamar' }, 'Escolher a imagem');
+  escolher.addEventListener('click', () => executar(escolher, () => chamar('portfolioNovo', { nome: nome.value }), (x) => (x ? `${x.nome} entrou no portfólio` : null)).then(entrouNoPortfolio));
+  abrirGaveta({ rotulo: 'Portfólio', titulo: 'Subir uma imagem', subtitulo: 'Para o trabalho que não está no Behance nem no Instagram.', miolo: h('div', { class: 'formulario' }, h('label', { class: 'campo' }, 'Nome', nome)), pe: [escolher] });
   nome.focus();
 }
 
+const tirarPrint = (x) => chamar('portfolioSitePrint', { id: x.id, refazer: true });
+
 function siteNoPortfolio() {
-  const nome = h('input', { type: 'text', placeholder: 'ex.: Feira Exemplo' });
-  const endereco = h('input', { type: 'url', placeholder: 'https://...' });
+  const nome = h('input', { type: 'text', placeholder: 'Feira Exemplo' });
+  const endereco = h('input', { type: 'url', placeholder: 'https://' });
   const salvar = h('button', { class: 'botao chamar' }, icone('check'), 'Pôr no portfólio');
   salvar.addEventListener('click', async () => {
-    const r = await executar(salvar, () => chamar('portfolioSite', { nome: nome.value, url: endereco.value }), (x) => (x ? `${x.nome} entrou no portfólio — o print sai em alguns segundos` : null));
+    const r = await executar(salvar, () => chamar('portfolioSite', { nome: nome.value, url: endereco.value }), (x) => (x ? `${x.nome} entrou no portfólio. O print sai em alguns segundos.` : null));
     if (!r) return;
-    fecharGaveta();
-    await irPara('portfolio');
+    await entrouNoPortfolio(r);
     chamar('portfolioSitePrint', { id: r.id })
       .then(() => telaAtual === 'portfolio' && recarregar())
       .catch((erro) => aviso(`${r.nome}: ${erro.message}`, 'erro'));
   });
   endereco.addEventListener('keydown', (e) => e.key === 'Enter' && salvar.click());
-  abrirGaveta({ rotulo: 'Portfólio', titulo: 'Site', subtitulo: 'Um site que você fez. Na proposta, o print da primeira tela abre o site numa aba nova.', miolo: [h('label', { class: 'campo' }, 'Nome', nome), h('label', { class: 'campo' }, 'Endereço', endereco)], pe: [salvar] });
+  abrirGaveta({ rotulo: 'Portfólio', titulo: 'Pôr um site', subtitulo: 'O app tira o print da primeira tela. Na proposta, ele abre o site.', miolo: h('div', { class: 'formulario' }, h('label', { class: 'campo' }, 'Nome', nome), h('label', { class: 'campo' }, 'Endereço', endereco)), pe: [salvar] });
   nome.focus();
 }
 
-function vincularProjeto(x) {
-  const endereco = h('input', { type: 'url', placeholder: 'link do projeto no Behance ou do post no Instagram' });
-  const ligar = h('button', { class: 'botao' }, icone('link'), 'Ligar');
-  ligar.addEventListener('click', () => executar(ligar, () => chamar('portfolioVincular', { id: x.id, url: endereco.value }), 'Link guardado').then((r) => {
+/** A ficha do trabalho: onde ele está publicado, se entra nas propostas e, no site, o print. */
+async function abrirTrabalho(id, { seAberta = false } = {}) {
+  const chave = `portfolio|${id}`;
+  const d = await chamar('portfolio').catch((e) => aviso(e.message, 'erro'));
+  if (seAberta && !fichaAberta(chave)) return;
+  const x = d && d.lista.find((y) => y.id === id);
+  if (!x) return;
+  const devolver = guardarFicha(chave);
+  const atualizar = () => {
+    if (fichaAberta(chave)) void abrirTrabalho(id, { seAberta: true });
+    return recarregar();
+  };
+  const ehSite = x.tipo === 'site';
+  const endereco = h('input', { type: 'url', placeholder: 'https://', dados: { solto: 'link' } });
+  const ligar = h('button', { class: 'botao secundario' }, icone('link'), 'Ligar');
+  ligar.addEventListener('click', () => executar(ligar, () => chamar('portfolioVincular', { id, url: endereco.value }), 'Link ligado').then((r) => {
     if (!r) return;
-    fecharGaveta();
-    recarregar();
+    endereco.value = '';
+    atualizar();
   }));
-  const atuais = x.links.map((l) => {
-    const tirar = h('button', { class: 'icone', title: 'Desligar' }, icone('lixo'));
-    tirar.addEventListener('click', () => executar(tirar, () => chamar('portfolioDesvincular', { id: x.id, chave: l.chave }), 'Link desligado').then((r) => {
-      if (!r) return;
-      fecharGaveta();
-      recarregar();
-    }));
-    return h('div', { class: 'link-caixa', style: { 'margin-bottom': '8px' } }, h('code', {}, l.url), tirar);
+  endereco.addEventListener('keydown', (e) => e.key === 'Enter' && ligar.click());
+  const abrir = (url, nome) => h('button', { class: 'botao pequeno secundario', 'aria-label': `Abrir ${nome}`, onclick: () => chamar('abrirLink', { url }) }, 'Abrir');
+  const links = x.links.map((l) => {
+    const nome = l.rede === 'instagram' ? 'Instagram' : 'Behance';
+    const desligar = h('button', { class: 'botao pequeno secundario', 'aria-label': `Desligar o link do ${nome}` }, 'Desligar');
+    desligar.addEventListener('click', () => executar(desligar, () => chamar('portfolioDesvincular', { id, chave: l.chave }), 'Link desligado').then((r) => r && atualizar()));
+    return [h('div', { class: 'estica' }, h('strong', {}, nome), h('small', {}, enderecoCurto(l.url))), abrir(l.url, `no ${nome}`), desligar];
   });
+  const print = ehSite ? h('button', { class: 'botao pequeno secundario' }, x.capa ? 'Tirar o print de novo' : 'Tirar o print') : null;
+  if (print) print.addEventListener('click', () => executar(print, () => tirarPrint(x), 'Print novo').then((r) => r && atualizar()));
+
   abrirGaveta({
-    rotulo: 'Portfólio',
+    chave,
+    rotulo: ehSite ? 'Portfólio, site' : 'Portfólio',
     titulo: x.nome,
-    subtitulo: 'Onde este trabalho está publicado.',
-    miolo: [atuais, h('div', { class: 'linha-acao' }, h('label', { class: 'campo' }, 'Novo link', endereco), ligar)],
-    pe: [botaoApagar('este projeto do portfólio', 'portfolioApagar', { id: x.id }, () => (fecharGaveta(), irPara('portfolio')), { pequeno: false })],
+    miolo: [
+      x.capa ? h('img', { class: 'capa-grande', src: x.capa, alt: '' }) : null,
+      emLinhas([
+        ajuste('Nas propostas', x.ativo === false ? 'Fora das propostas novas.' : 'Entra em toda proposta nova.', chaveNasPropostas(x, atualizar)),
+        ehSite ? ajuste('Site', enderecoCurto(x.url), print, abrir(x.url, 'o site')) : null,
+      ].filter(Boolean)),
+      h('div', { class: 'grupo', style: { 'margin-top': '22px' } }, h('h2', {}, 'Links'),
+        links.length ? emLinhas(links) : h('p', { class: 'dica' }, 'Nenhum link. Ligue o projeto do Behance ou o post do Instagram.'),
+        h('div', { class: 'linha-acao' }, h('label', { class: 'campo' }, 'Novo link', endereco), ligar)),
+    ],
+    pe: [botaoApagar('este trabalho', 'portfolioApagar', { id }, () => (fecharGaveta(), recarregar()), { pequeno: false, pergunta: `Apagar "${x.nome}" do portfólio? As propostas já feitas não mudam. Isso não volta.` })],
   });
-  endereco.focus();
+  devolver();
 }
 
 // ── BRIEFING ─────────────────────────────────────────────────────────────────
-
-const CLASSE_BRIEFING = { rascunho: '', enviado: 'alerta', incompleto: 'alerta', respondido: 'verde' };
 
 const TOKEN_DE_LINK = /\bhttps?:\/\/[^\s<>"')\]]+|(?<![\w@./-])www\.[^\s<>"')\]]+|(?<![\w@/.])@[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?/gi;
 function urlDoToken(token) {
@@ -4848,9 +4973,9 @@ function comLinks(texto) {
 function secaoBriefingsDoProjeto(p, roteiros) {
   const lista = Array.isArray(p.briefings) ? p.briefings : [];
   const paraLigar = Array.isArray(p.briefingsParaLigar) ? p.briefingsParaLigar : [];
-  const data = (iso) => (iso ? dataCurta(String(iso).slice(0, 10)) : '');
+  const data = (iso) => (iso ? diaEMes(String(iso).slice(0, 10)) : '');
   const botao = (rotulo, nomeIcone, aoClicar, classe = 'botao pequeno secundario') => {
-    const b = h('button', { class: classe }, icone(nomeIcone), rotulo);
+    const b = h('button', { class: classe }, nomeIcone ? icone(nomeIcone) : null, rotulo);
     b.addEventListener('click', () => aoClicar(b));
     return b;
   };
@@ -4859,90 +4984,137 @@ function secaoBriefingsDoProjeto(p, roteiros) {
   const novo = botao('Novo briefing', 'mais', () => {
     const escolha = h('select', {}, roteiros.map((r) => h('option', { value: r.id, selected: r.id === p.briefingSugerido }, r.nome)));
     const criar = botao('Criar o briefing', 'check', (b) =>
-      executar(b, () => chamar('projetoBriefingNovo', { id: p.id, roteiro: escolha.value }), (r) => `Briefing de ${r.servicoNome} criado — falta pôr no ar e mandar`).then((r) => r && recarregar()), 'botao chamar');
+      executar(b, () => chamar('projetoBriefingNovo', { id: p.id, roteiro: escolha.value }), (r) => `Briefing de ${r.servicoNome} criado. Falta pôr no ar e mandar.`).then((r) => r && (fecharGaveta(), recarregar())), 'botao chamar');
     abrirGaveta({
       rotulo: p.nome,
       titulo: 'Novo briefing',
-      subtitulo: 'Já nasce ligado a este projeto, com o cliente e a marca dele',
-      miolo: [h('label', { class: 'campo' }, 'Roteiro', escolha), h('p', { class: 'dica' }, 'O sugerido é o do tipo do projeto. As perguntas ficam copiadas no briefing: mudar o roteiro depois não muda o que o cliente já viu.')],
+      subtitulo: 'Já nasce ligado a este projeto, com o cliente e a marca dele.',
+      miolo: h('div', { class: 'formulario' }, h('label', { class: 'campo' }, 'Perguntas de', escolha), h('p', { class: 'dica' }, 'O sugerido é o do tipo do projeto. As perguntas ficam copiadas neste briefing.')),
       pe: [criar],
     });
   });
 
-  const cartao = (b) => {
+  const linha = (b) => {
     const acoes = [];
-    if (b.respostas) acoes.push(botao('Ver respostas', 'olho', () => verRespostas(b), 'botao pequeno'));
-    if (b.link) acoes.push(botao('Copiar link', 'copiar', (x) => executar(x, () => chamar('copiar', { texto: b.link }), 'Link do briefing copiado')));
-    else if (!b.respondidoEm) acoes.push(botao('Pôr no ar', 'subir', (x) => executar(x, () => chamar('briefingPublicar', { id: b.id }), (pub) => `No ar: ${pub.url}`).then((r) => r && recarregar())));
-    if (!b.respondidoEm) {
-      acoes.push(botao('Mandar no WhatsApp', 'chat', (x) =>
-        executar(x, async () => {
-          const m = await chamar('briefingMandar', { id: b.id });
-          if (m.whatsapp) await chamar('abrirLink', { url: m.whatsapp });
-          else await chamar('copiar', { texto: m.texto });
-          return m;
-        }, (m) => (m.whatsapp ? `WhatsApp de ${m.cliente} aberto, com o link do briefing` : `${m.cliente} não tem WhatsApp cadastrado — a mensagem foi copiada`)).then((r) => r && recarregar()), 'botao pequeno chamar'));
-    }
-    if (b.ambiguo) acoes.push(botao('Ligar a este projeto', 'check', ligar(b.id)));
+    if (b.respostas) acoes.push(botao('Ver respostas', null, () => verRespostas(b)));
+    if (!b.link && !b.respondidoEm) acoes.push(botao('Pôr no ar', null, (x) => executar(x, () => chamar('briefingPublicar', { id: b.id }), 'Briefing no ar. Agora mande o link.').then((r) => r && recarregar())));
+    if (!b.respondidoEm) acoes.push(botao('Mandar no WhatsApp', null, (x) => mandarBriefing(x, b.id).then((r) => r && recarregar())));
+    if (b.link) acoes.push(botao('Copiar link', null, (x) => executar(x, () => chamar('copiar', { texto: b.link }), 'Link do briefing copiado')));
+    if (b.ambiguo) acoes.push(botao('Ligar a este projeto', null, ligar(b.id)));
     else {
-      acoes.push(botao('Desligar do projeto', 'fechar', async (x) => {
-        if (!await confirmarNaTela(`Tirar o briefing de ${b.servicoNome} deste projeto? Ele continua na aba Briefing, sem projeto.`)) return;
+      acoes.push(botao('Desligar do projeto', null, async (x) => {
+        if (!await confirmarNaTela(`Tirar o briefing de ${b.servicoNome} deste projeto? Ele continua em Operação, na aba Briefings.`, { sim: 'Desligar do projeto' })) return;
         executar(x, () => chamar('briefingDesligar', { id: b.id }), 'Briefing desligado do projeto').then((r) => r && recarregar());
       }));
     }
-    const datas = [`criado ${data(b.criadoEm)}`, b.publicadaEm ? `no ar ${data(b.publicadaEm)}` : '', b.respondidoEm ? `respondido ${data(b.respondidoEm)}` : ''].filter(Boolean).join(' · ');
-    return h('article', { class: 'caixa briefing-do-projeto', id: `briefing-${b.id}` },
-      h('div', { class: 'briefing-cabeca' },
-        h('strong', {}, b.servicoNome),
-        h('span', { class: `etiqueta ${{ enviado: 'alerta', incompleto: 'alerta', respondido: 'verde' }[b.estado] || ''}` }, b.rotuloEstado || b.estado),
-        b.faltando && b.faltando.length && b.respondidoEm ? h('span', { class: 'etiqueta' }, `faltam ${b.faltando.length}`) : null,
-        b.ambiguo ? h('span', { class: 'etiqueta alerta' }, 'pela proposta, em mais de um projeto') : null),
-      h('small', {}, datas),
-      h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, acoes));
+    const datas = [`criado ${data(b.criadoEm)}`, b.publicadaEm ? `no ar ${data(b.publicadaEm)}` : '', b.respondidoEm ? `respondido ${data(b.respondidoEm)}` : '', b.ambiguo ? 'veio pela proposta, que tem mais de um projeto' : ''].filter(Boolean).join(', ');
+    return h('li', { class: 'linha briefing-do-projeto', id: `briefing-${b.id}` },
+      h('div', { class: 'estica' }, h('strong', {}, b.servicoNome), h('small', {}, datas)),
+      situacao(...situacaoDoBriefing(b)),
+      h('div', { class: 'botoes' }, acoes));
   };
 
-  return h('section', { class: 'briefings-do-projeto', style: { 'margin-bottom': '16px' } },
-    h('div', { class: 'briefing-cabeca' }, h('h3', {}, `Briefings (${lista.length})`), novo),
-    lista.length ? lista.map(cartao) : h('p', { class: 'dica' }, 'Nenhum briefing neste projeto ainda. "Novo briefing" cria, com ou sem proposta.'),
+  return h('div', { class: 'briefings-do-projeto' },
+    grupo('Briefings', lista.length ? h('ul', { class: 'linhas' }, lista.map(linha)) : h('p', { class: 'dica' }, 'Nenhum briefing neste projeto ainda.'), { conta: lista.length || null, fim: novo }),
     paraLigar.length
-      ? h('div', { class: 'caixa' },
-          h('strong', {}, 'Outros briefings deste cliente'),
-          paraLigar.map((x) => h('div', { class: 'opcao-linha' },
-            h('span', {}, `${x.servicoNome} · ${x.rotuloEstado || x.estado}${x.projetoId ? ` · no projeto ${x.projetoId}` : ' · sem projeto'}`),
-            botao('Ligar a este projeto', 'check', ligar(x.id)))))
+      ? grupo('Outros briefings deste cliente', emLinhas(paraLigar.map((x) => [
+          h('div', { class: 'estica' }, h('strong', {}, x.servicoNome), h('small', {}, x.projetoId ? 'está em outro projeto' : 'sem projeto')),
+          x.estado ? situacao(...situacaoDoBriefing(x)) : null,
+          botao('Ligar a este projeto', null, ligar(x.id))])))
       : null);
 }
 // FIM DA SEÇÃO BRIEFINGS DO PROJETO
 
-// CARTÃO DO BRIEFING
-function cartaoDoBriefing(b, estados, i) {
-  const acoes = [];
-  if (b.respostas) acoes.push(h('button', { class: 'botao pequeno', onclick: () => verRespostas(b) }, icone('olho'), 'Ver respostas'));
-  if (b.link) {
-    acoes.push(h('button', { class: 'botao pequeno secundario', onclick: () => executar(null, () => chamar('copiar', { texto: b.link }), 'Link copiado') }, icone('copiar'), 'Copiar link'));
-  } else if (!b.respondidoEm) {
-    const publicar = h('button', { class: 'botao pequeno chamar' }, icone('subir'), 'Pôr no ar');
-    publicar.addEventListener('click', () => executar(publicar, () => chamar('briefingPublicar', { id: b.id }), (pub) => `No ar: ${pub.url}`).then((r) => r && recarregar()));
-    acoes.push(publicar);
-  }
-  const projetosDele = (b.projetos || []).map((pj) =>
-    h('button', { class: 'link-projeto', title: `Abrir o projeto ${pj.nome}`, onclick: () => abrirProjeto(pj.id) }, `Projeto: ${pj.nome} ↗`));
-  const linha = [b.cliente.empresa, b.servicoNome, b.propostaNumero ? `proposta ${b.propostaNumero}` : 'sem proposta'].filter(Boolean).join(' · ');
-  return h('article', { class: 'cartao-briefing', style: { '--i': i } },
-    h('div', { class: 'cb-topo' },
-      h('div', { class: 'cb-quem' },
-        h('strong', {}, b.cliente.nome),
-        h('span', { class: 'cb-linha' }, linha),
-        projetosDele.length ? h('div', { class: 'cb-projetos' }, projetosDele) : h('span', { class: 'cb-linha' }, 'sem projeto')),
-      h('div', { class: 'cb-etiquetas' },
-        h('span', { class: `etiqueta ${CLASSE_BRIEFING[b.estado] || ''}` }, estados[b.estado] || b.estado),
-        b.faltando && b.faltando.length ? h('span', { class: 'etiqueta' }, `faltam ${b.faltando.length}`) : null)),
-    h('div', { class: 'cb-acoes' },
-      h('div', { class: 'botoes' }, acoes),
-      botaoApagar('este briefing', 'briefingApagar', { id: b.id }, recarregar,
-        { pergunta: `Apagar o briefing de ${b.cliente.nome}? As respostas que ele já mandou somem junto.`, soIcone: true })));
+/** Abre a conversa com a mensagem e o link; sem WhatsApp no cadastro, copia. */
+const mandarBriefing = (botao, id) => executar(botao, async () => {
+  const m = await chamar('briefingMandar', { id });
+  if (m.whatsapp) await chamar('abrirLink', { url: m.whatsapp });
+  else await chamar('copiar', { texto: m.texto });
+  return m;
+}, (m) => (m.whatsapp ? `WhatsApp de ${m.cliente} aberto, com o link do briefing` : `${m.cliente} não tem WhatsApp cadastrado. A mensagem foi copiada.`));
+
+/** `[cor, texto]`. Respondido em parte não é pronto: diz quantas respostas faltam. */
+function situacaoDoBriefing(b) {
+  const faltam = (b.faltando || []).length;
+  if (b.estado === 'respondido') return ['pronta', 'Respondido'];
+  if (b.estado === 'incompleto') return ['cliente', faltam ? `${faltam === 1 ? 'Falta' : 'Faltam'} ${plural(faltam, 'resposta', 'respostas')}` : 'Respondido em parte'];
+  return b.estado === 'enviado' ? ['cliente', 'Esperando resposta'] : ['fila', 'Fora do ar'];
 }
-// FIM DO CARTÃO DO BRIEFING
+
+const publicarBriefing = (botao, dados) => executar(botao, async () => {
+  const pub = await chamar('briefingPublicar', dados);
+  await chamar('copiar', { texto: pub.url });
+  return pub;
+}, 'Briefing no ar. O link já foi copiado.');
+
+// LINHA DO BRIEFING
+function linhaDoBriefing(b) {
+  const pequeno = (rotulo, aoClicar) => {
+    const x = h('button', { class: 'botao pequeno secundario', 'aria-label': `${rotulo}: briefing de ${b.cliente.nome}` }, rotulo);
+    x.addEventListener('click', (e) => { e.stopPropagation(); return aoClicar(x); });
+    return x;
+  };
+  const passo = b.respostas ? pequeno('Ver respostas', () => verRespostas(b))
+    : b.link ? pequeno('Mandar', (x) => mandarBriefing(x, b.id).then((r) => r && recarregar()))
+      : pequeno('Pôr no ar', (x) => publicarBriefing(x, { id: b.id }).then((r) => r && recarregar()));
+  const projetosDele = (b.projetos || []).map((pj) => h('button', { class: 'nome-link', title: `Abrir o projeto ${pj.nome}`, onclick: (e) => { e.stopPropagation(); return abrirProjeto(pj.id); } }, pj.nome));
+  return h('tr', { onclick: () => abrirBriefing(b.id) },
+    h('td', {}, nomeLink(b.cliente.nome, null), h('small', {}, [b.cliente.empresa, b.servicoNome].filter(Boolean).join(' · '))),
+    h('td', {}, situacao(...situacaoDoBriefing(b))),
+    h('td', {}, projetosDele.length ? projetosDele : h('span', { class: 'sub' }, 'sem projeto')),
+    h('td', { class: 'n' }, passo));
+}
+// FIM DA LINHA DO BRIEFING
+
+// FICHA DO BRIEFING
+async function abrirBriefing(id, { seAberta = false } = {}) {
+  const chave = `briefing|${id}`;
+  const d = await chamar('briefings').catch((e) => aviso(e.message, 'erro'));
+  if (seAberta && !fichaAberta(chave)) return;
+  const b = d && d.lista.find((x) => x.id === id);
+  if (!b) return;
+  const devolver = guardarFicha(chave);
+  const atualizar = () => {
+    if (fichaAberta(chave)) void abrirBriefing(id, { seAberta: true });
+    return recarregar();
+  };
+  const botao = (rotulo, nomeIcone, classe, aoClicar) => {
+    const x = h('button', { class: `botao ${classe}` }, icone(nomeIcone), rotulo);
+    x.addEventListener('click', () => aoClicar(x));
+    return x;
+  };
+  const acoes = [
+    b.respostas ? botao('Ver respostas', 'olho', '', () => verRespostas(b)) : null,
+    !b.link && !b.respondidoEm ? botao('Pôr no ar', 'subir', '', (x) => publicarBriefing(x, { id }).then((r) => r && atualizar())) : null,
+    b.respondidoEm ? null : botao('Mandar no WhatsApp', 'chat', b.link ? '' : 'secundario', (x) => mandarBriefing(x, id).then((r) => r && atualizar())),
+    b.link ? botao('Copiar link', 'copiar', 'secundario', (x) => executar(x, () => chamar('copiar', { texto: b.link }), 'Link copiado')) : null,
+  ];
+  const dado = (nome, ...valor) => [h('span', { class: 'estica' }, nome), h('span', { class: 'fim' }, ...valor)];
+  const dia = (iso) => diaEMes(String(iso).slice(0, 10));
+  abrirGaveta({
+    chave,
+    rotulo: 'Briefing',
+    titulo: b.cliente.nome,
+    subtitulo: [b.cliente.empresa, b.servicoNome].filter(Boolean).join(' · '),
+    miolo: [
+      h('div', { class: 'situacao-da-ficha' }, situacao(...situacaoDoBriefing(b))),
+      h('div', { class: 'botoes passo' }, acoes),
+      emLinhas([
+        dado('Projeto', (b.projetos || []).length ? b.projetos.map((pj) => nomeLink(pj.nome, () => { fecharGaveta(); return abrirProjeto(pj.id); })) : 'nenhum'),
+        dado('Proposta', b.propostaNumero ? nomeLink(b.propostaNumero, () => abrirProposta(b.propostaNumero)) : 'nenhuma'),
+        b.publicacao && b.publicacao.publicadaEm ? dado('No ar desde', dia(b.publicacao.publicadaEm)) : null,
+        b.respondidoEm ? dado('Respondido em', dia(b.respondidoEm)) : null,
+      ].filter(Boolean)),
+      // O núcleo recusa apagar com o link no ar: o cliente tem esse endereço na mão.
+      b.link ? h('p', { class: 'dica', style: { margin: '10px 0 0' } }, 'O link está com o cliente. Por isso este briefing não se apaga.') : null,
+    ],
+    pe: b.link ? null : botaoApagar('este briefing', 'briefingApagar', { id }, () => (fecharGaveta(), recarregar()),
+      { pequeno: false, pergunta: `Apagar o briefing de ${b.cliente.nome}? As respostas que ele já mandou somem junto.` }),
+    aoVoltar: () => void abrirBriefing(id, { seAberta: true }),
+  });
+  devolver();
+}
+// FIM DA FICHA DO BRIEFING
 
 // RESPOSTAS DO BRIEFING
 function blocoRespostas(v) {
@@ -4971,7 +5143,7 @@ function blocoRespostas(v) {
 function verRespostas(b) {
   const v = b.respostasTela || { secoes: [], naoRespondeu: [], texto: '' };
   abrirGaveta({
-    rotulo: `Briefing ${b.id}`,
+    rotulo: 'Respostas do briefing',
     titulo: b.cliente.nome,
     subtitulo: [b.cliente.empresa, b.servicoNome, b.propostaNumero ? `proposta ${b.propostaNumero}` : ''].filter(Boolean).join(' · '),
     larga: true,
@@ -4982,50 +5154,51 @@ function verRespostas(b) {
 
 async function telaBriefing() {
   const d = await chamar('briefings');
-  const ativos = d.lista.filter((b) => b.estado !== 'respondido');
-  const prontos = d.lista.filter((b) => b.estado === 'respondido');
+  const respondeu = (b) => b.estado === 'respondido' || b.estado === 'incompleto';
+  const esperando = d.lista.filter((b) => !respondeu(b));
+  const respondidos = d.lista.filter(respondeu);
 
-  const cartaoBriefing = (b, i) => cartaoDoBriefing(b, d.estados, i);
+  const buscar = h('button', { class: 'botao secundario' }, icone('refazer'), 'Buscar respostas');
+  buscar.addEventListener('click', () => executar(buscar, () => chamar('briefingSincronizar'), (n) => (n ? `${plural(n, 'briefing respondido', 'briefings respondidos')}` : 'Nenhuma resposta nova')).then((r) => r !== undefined && recarregar()));
 
-  const sincronizar = h('button', { class: 'botao secundario' }, icone('refazer'), 'Buscar respostas');
-  sincronizar.addEventListener('click', () => executar(sincronizar, () => chamar('briefingSincronizar'), (n) => `${n} respondido(s)`).then((r) => r !== undefined && recarregar()));
-
-  const pendentes = d.semBriefing.map((p) => {
-    const b = h('button', { class: 'botao pequeno chamar' }, icone('mais'), 'Criar e pôr no ar');
-    b.addEventListener('click', () => executar(b, () => chamar('briefingPublicar', { numero: p.numero }), (pub) => `No ar: ${pub.url}`).then((r) => r && recarregar()));
-    return h('div', { class: 'opcao-linha' }, h('div', {}, h('strong', {}, p.cliente), h('div', { class: 'dica', style: { margin: 0 } }, `proposta ${p.numero} fechada, sem briefing`)), b);
+  const faixas = d.semBriefing.map((p) => {
+    const b = h('button', { class: 'botao pequeno secundario', 'aria-label': `Criar e pôr no ar o briefing de ${p.cliente}` }, 'Criar e pôr no ar');
+    b.addEventListener('click', () => publicarBriefing(b, { numero: p.numero }).then((r) => r && recarregar()));
+    return [h('div', { class: 'estica' }, h('strong', {}, p.cliente), h('small', {}, `fechou a proposta ${p.numero} e ainda não tem briefing`)), b];
   });
+  const tabela = (lista) => h('table', { class: 'tabela-nova clicavel briefings' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Cliente'), h('th', {}, 'Situação'), h('th', {}, 'Projeto'), h('th', {}, h('span', { class: 'so-leitor' }, 'Próximo passo')))),
+    h('tbody', {}, lista.map(linhaDoBriefing)));
 
   return h('div', { class: 'tela' },
-    cabeca('Briefing', 'O que o cliente responde depois de fechar — e o que já voltou', [sincronizar]),
-    pendentes.length ? h('section', { class: 'cartao', style: { '--i': 0, 'margin-bottom': '18px' } }, h('h2', {}, 'Proposta fechada esperando briefing'), pendentes) : null,
-    h('h2', { class: 'categoria-nome' }, `Esperando resposta (${ativos.length})`),
-    ativos.length ? ativos.map(cartaoBriefing) : h('p', { class: 'dica' }, 'Nenhum briefing no ar.'),
-    h('h2', { class: 'categoria-nome', style: { 'margin-top': '22px' } }, `Respondidos (${prontos.length})`),
-    prontos.length ? prontos.map(cartaoBriefing) : h('p', { class: 'dica' }, 'Nenhum respondido ainda.'),
-    h('h2', { class: 'categoria-nome', style: { 'margin-top': '26px' } }, 'Roteiros por serviço'),
-    h('div', { class: 'grade quatro' }, d.roteiros.map((r, i) =>
-      h('section', { class: 'cartao', style: { '--i': i }, onclick: () => verRoteiro(r) },
-        h('h2', {}, r.nome),
-        h('strong', { style: { 'font-size': '22px' } }, r.perguntas),
-        h('p', { class: 'dica', style: { margin: '2px 0 0' } }, `perguntas · ${r.obrigatorias} obrigatórias`),
-        h('p', { class: 'dica', style: { margin: '8px 0 0' } }, r.secoes.join(' · ') || 'sem blocos'),
-        h('button', { class: 'botao pequeno secundario', style: { 'margin-top': '10px' }, onclick: () => verRoteiro(r) }, 'Ver perguntas')))));
+    cabeca('Briefings', 'As perguntas que o cliente responde depois de fechar.', d.lista.length ? [buscar] : null),
+    faixas.length ? grupo('Fechou e falta o briefing', emLinhas(faixas), { conta: faixas.length }) : null,
+    d.lista.length ? [
+      grupo('Esperando resposta', esperando.length ? tabela(esperando) : h('p', { class: 'dica' }, 'Nenhum briefing esperando.'), { conta: esperando.length || null }),
+      grupo('Respondidos', respondidos.length ? tabela(respondidos) : h('p', { class: 'dica' }, 'Nenhum respondido ainda.'), { conta: respondidos.length || null }),
+    ] : faixas.length ? null : nada('parado', 'Nenhum briefing ainda.', 'Ele vai para o cliente quando o pagamento entra. Dentro de um projeto, na aba Briefing, você também cria um.'),
+    d.roteiros.length ? grupo('Perguntas por tipo de serviço', emLinhas(d.roteiros.map((r) => [
+      h('div', { class: 'estica' }, h('strong', {}, r.nome), h('small', {}, `${plural(r.perguntas, 'pergunta', 'perguntas')}, ${plural(r.obrigatorias, 'obrigatória', 'obrigatórias')}`)),
+      h('button', { class: 'botao pequeno secundario', 'aria-label': `Ver as perguntas de ${r.nome}`, onclick: () => verRoteiro(r) }, 'Ver perguntas')]))) : null);
 }
 
 async function verRoteiro(r) {
-  const roteiro = await chamar('briefingRoteiro', { id: r.id }).catch(() => null);
+  const roteiro = await chamar('briefingRoteiro', { id: r.id }).catch((e) => aviso(e.message, 'erro'));
   if (!roteiro) return;
-  let secao = null;
-  const itens = [];
+  const secoes = [];
   for (const p of roteiro.perguntas) {
-    if (p.secao && p.secao !== secao) itens.push(h('h3', { class: 'categoria-nome' }, (secao = p.secao)));
-    itens.push(h('div', { class: 'caixa', style: { 'margin-bottom': '6px' } },
-      h('strong', {}, p.titulo), p.obrigatoria ? h('span', { class: 'etiqueta verde', style: { 'margin-left': '8px' } }, 'obrigatória') : null,
-      p.dica ? h('p', { class: 'dica', style: { margin: '4px 0 0' } }, p.dica) : null,
-      p.opcoes ? h('p', { class: 'dica', style: { margin: '4px 0 0' } }, p.opcoes.join(' · ')) : null));
+    if (!secoes.length || (p.secao && p.secao !== secoes[secoes.length - 1].nome)) secoes.push({ nome: p.secao || 'Perguntas', perguntas: [] });
+    secoes[secoes.length - 1].perguntas.push(p);
   }
-  abrirGaveta({ rotulo: 'Roteiro', titulo: r.nome, subtitulo: `${r.perguntas} perguntas, ${r.obrigatorias} obrigatórias`, larga: true, miolo: itens });
+  abrirGaveta({
+    rotulo: 'Perguntas do briefing',
+    titulo: r.nome,
+    subtitulo: `${plural(r.perguntas, 'pergunta', 'perguntas')}, ${plural(r.obrigatorias, 'obrigatória', 'obrigatórias')}. São as que o cliente vê.`,
+    larga: true,
+    miolo: secoes.map((s) => grupo(s.nome, emLinhas(s.perguntas.map((p) => [
+      h('div', { class: 'estica' }, h('strong', {}, p.titulo), p.dica ? h('small', {}, p.dica) : null, p.opcoes ? h('small', {}, p.opcoes.join(' · ')) : null),
+      p.obrigatoria ? h('span', { class: 'fim sub' }, 'obrigatória') : null])))),
+  });
 }
 
 // ── SERVIÇOS ─────────────────────────────────────────────────────────────────
@@ -5038,44 +5211,60 @@ async function telaServicos() {
     if (!grupos.has(g)) grupos.set(g, []);
     grupos.get(g).push(s);
   }
-  let i = 0;
-  const salvarCampo = (s, campos, texto) => executar(null, () => chamar('servicoEditar', { id: s.id, campos }), texto);
-
-  const tabelas = [...grupos].map(([g, itens], k) => h('section', { class: 'cartao', style: { '--i': k, 'margin-bottom': '16px' } },
-    h('h2', {}, g),
-    h('table', { class: 'tabela' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Serviço'), h('th', {}, 'Valor sugerido'), h('th', {}, 'A partir de'), h('th', {}, 'Dias'), h('th', {}, ''))),
-      h('tbody', {}, itens.map((s) => {
-        const preco = h('input', { type: 'text', inputmode: 'decimal', class: 'preco', value: String(s.preco) });
-        const dias = h('input', { type: 'number', class: 'dias', min: '1', value: String(s.prazoDias) });
-        const aPartir = h('input', { type: 'checkbox', checked: Boolean(s.aPartirDe) });
-        preco.addEventListener('change', () => salvarCampo(s, { preco: preco.value }, `${s.nome}: ${real(preco.value)}`));
-        dias.addEventListener('change', () => salvarCampo(s, { prazoDias: dias.value }, `${s.nome}: ${dias.value} dias úteis`));
-        aPartir.addEventListener('change', () => salvarCampo(s, { aPartirDe: aPartir.checked }, aPartir.checked ? `${s.nome}: "a partir de"` : `${s.nome}: valor fechado`));
-        const remover = h('button', { class: 'icone', title: 'Tirar da tabela' }, icone('lixo'));
-        remover.addEventListener('click', async () => await confirmarNaTela(`Tirar "${s.nome}" da tabela? Propostas antigas não mudam.`) && executar(remover, () => chamar('servicoRemover', { id: s.id }), `${s.nome} saiu da tabela`).then((r) => r && recarregar()));
-        return h('tr', { style: { '--i': i++ } },
-          h('td', {}, h('strong', {}, s.nome), h('div', { class: 'dica', style: { margin: '0' } }, `${s.id}${s.recorrencia === 'mensal' ? ' · mensal' : ''}${s.provisorio ? ' · provisório' : ''}`)),
-          h('td', {}, preco), h('td', {}, aPartir), h('td', {}, dias), h('td', {}, remover));
-      })))));
+  const sobre = (s) => [s.recorrencia === 'mensal' ? 'por mês' : '', s.provisorio ? 'preço provisório' : ''].filter(Boolean).join(', ');
+  const emReais = (v) => Number(v).toLocaleString('pt-BR');
+  const linha = (s) => {
+    const preco = h('input', { type: 'text', inputmode: 'decimal', class: 'preco', value: emReais(s.preco), 'aria-label': `Valor de ${s.nome}, em reais` });
+    const dias = h('input', { type: 'number', class: 'dias', min: '1', value: String(s.prazoDias || ''), 'aria-label': `Prazo de ${s.nome}, em dias úteis` });
+    const aPartir = h('input', { type: 'checkbox', checked: Boolean(s.aPartirDe), 'aria-label': `${s.nome}, a partir de` });
+    const detalhe = h('small', {}, sobre(s));
+    // Sem redesenhar a tela: quem já passou para o próximo campo continua escrevendo nele.
+    const salvar = (campos, texto) => executar(null, () => chamar('servicoEditar', { id: s.id, campos }), texto).then((novo) => {
+      if (novo) Object.assign(s, novo);
+      preco.value = emReais(s.preco);
+      dias.value = String(s.prazoDias || '');
+      aPartir.checked = Boolean(s.aPartirDe);
+      detalhe.textContent = sobre(s);
+    });
+    preco.addEventListener('change', () => salvar({ preco: preco.value }, (n) => `${s.nome}: ${real(n.preco)}`));
+    dias.addEventListener('change', () => salvar({ prazoDias: dias.value }, (n) => `${s.nome}: ${plural(n.prazoDias, 'dia útil', 'dias úteis')}`));
+    aPartir.addEventListener('change', () => salvar({ aPartirDe: aPartir.checked }, (n) => `${s.nome}: ${n.aPartirDe ? 'a partir de' : 'valor fechado'}`));
+    const tirar = h('button', { class: 'icone apagar', title: `Tirar ${s.nome} da tabela`, 'aria-label': `Tirar ${s.nome} da tabela` }, icone('lixo'));
+    tirar.addEventListener('click', async () => {
+      if (!await confirmarNaTela(`Tirar "${s.nome}" da tabela? As propostas já feitas não mudam.`, { sim: 'Tirar', perigo: true })) return;
+      executar(tirar, () => chamar('servicoRemover', { id: s.id }), `${s.nome} saiu da tabela`).then((r) => r && recarregar());
+    });
+    return h('tr', {},
+      h('td', {}, h('strong', {}, s.nome), detalhe),
+      h('td', {}, h('label', { class: 'em-reais' }, 'R$', preco)),
+      h('td', {}, h('label', { class: 'marcar' }, aPartir)),
+      h('td', {}, dias),
+      h('td', { class: 'n' }, tirar));
+  };
+  const novo = () => novoServico(d.categorias);
 
   return h('div', { class: 'tela' },
-    cabeca('Serviços', 'O valor aqui é sugerido: em cada proposta personalizada você decide o final. Salva ao sair do campo.', [h('button', { class: 'botao chamar', onclick: () => novoServico(d.categorias) }, icone('mais'), 'Novo serviço')]),
-    tabelas.length ? tabelas : h('div', { class: 'vazio' }, h('strong', {}, 'Nenhum serviço ainda'), 'Cadastre o que você vende: é daqui que a proposta tira nome, valor e prazo.'));
+    cabeca('Serviços', 'O que você vende. A proposta puxa daqui.', [h('button', { class: 'botao chamar', onclick: novo }, icone('mais'), 'Novo serviço')]),
+    d.lista.length ? [
+      h('p', { class: 'dica' }, 'Salva ao sair do campo. Mudar aqui não altera proposta já criada.'),
+      h('table', { class: 'tabela-nova servicos' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Serviço'), h('th', {}, 'Valor sugerido'), h('th', {}, 'A partir de'), h('th', {}, 'Dias úteis'), h('th', {}, h('span', { class: 'so-leitor' }, 'Tirar')))),
+        [...grupos].map(([g, itens]) => h('tbody', {}, h('tr', { class: 'categoria' }, h('th', { colspan: '5', scope: 'colgroup' }, g)), itens.map(linha)))),
+    ] : nada('parado', 'Nenhum serviço ainda.', 'Cadastre o que você faz e quanto cobra.', h('button', { class: 'botao', onclick: novo }, icone('mais'), 'Novo serviço')));
 }
 
 function novoServico(categorias) {
   const c = {
     nome: h('input', { type: 'text' }),
     categoria: h('input', { type: 'text', list: 'lista-categorias' }),
-    preco: h('input', { type: 'text', inputmode: 'decimal' }),
+    preco: h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$' }),
     prazoDias: h('input', { type: 'number', min: '1' }),
-    resumo: h('input', { type: 'text', placeholder: 'uma frase sobre o serviço' }),
-    inclui: h('textarea', { placeholder: 'O que inclui — um item por linha' }),
+    resumo: h('input', { type: 'text' }),
+    inclui: h('textarea', { rows: 4 }),
   };
   const mensal = h('input', { type: 'checkbox' });
   const aPartirDe = h('input', { type: 'checkbox' });
-  const salvar = h('button', { class: 'botao' }, icone('check'), 'Cadastrar');
+  const salvar = h('button', { class: 'botao chamar' }, icone('check'), 'Cadastrar');
   salvar.addEventListener('click', async () => {
     const campos = { nome: c.nome.value, categoria: c.categoria.value, preco: c.preco.value, prazoDias: c.prazoDias.value, resumo: c.resumo.value, inclui: c.inclui.value.split('\n'), mensal: mensal.checked, aPartirDe: aPartirDe.checked };
     const s = await executar(salvar, () => chamar('servicoNovo', campos), (x) => `${x.nome} entrou na tabela`);
@@ -5084,17 +5273,17 @@ function novoServico(categorias) {
     irPara('servicos');
   });
   const campo = (rotulo, el) => h('label', { class: 'campo' }, rotulo, el);
+  const marcar = (el, nome, sub) => h('label', { class: 'escolha' }, el, h('div', { class: 'texto' }, h('strong', {}, nome), h('span', {}, sub)));
   abrirGaveta({
     rotulo: 'Serviços',
     titulo: 'Novo serviço',
-    miolo: [
+    miolo: h('div', { class: 'formulario' },
       h('datalist', { id: 'lista-categorias' }, categorias.map((x) => h('option', { value: x }))),
       h('div', { class: 'linha-campos' }, campo('Nome', c.nome), campo('Categoria', c.categoria)),
       h('div', { class: 'linha-campos' }, campo('Valor sugerido', c.preco), campo('Prazo (dias úteis)', c.prazoDias)),
-      h('div', { class: 'escolhas' }, h('label', { class: 'escolha' }, mensal, h('div', { class: 'texto' }, h('strong', {}, 'Mensal'))), h('label', { class: 'escolha' }, aPartirDe, h('div', { class: 'texto' }, h('strong', {}, 'A partir de')))),
-      h('div', { class: 'linha-campos' }, campo('Resumo', c.resumo)),
-      campo('O que inclui', c.inclui),
-    ],
+      h('div', { class: 'opcoes-marcar' }, marcar(mensal, 'Por mês', 'O cliente paga todo mês.'), marcar(aPartirDe, 'A partir de', 'O valor final depende do pedido.')),
+      campo('Uma frase sobre o serviço', c.resumo),
+      campo('O que inclui, um item por linha', c.inclui)),
     pe: [salvar],
   });
   c.nome.focus();

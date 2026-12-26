@@ -19,13 +19,16 @@ function funcao(fonte, nome) {
 
 function montarGaveta() {
   const fonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'render', 'app.js'), 'utf8');
-  const codigo = ['let aoFecharGaveta = null; let fichasPorBaixo = [];', funcao(fonte, 'fecharGaveta'), funcao(fonte, 'voltarGaveta'), funcao(fonte, 'abrirGaveta'), 'return { abrirGaveta, fecharGaveta, voltarGaveta };'].join('\n');
+  const codigo = ['let aoFecharGaveta = null; let fichasPorBaixo = []; let quemAbriuFicha = null;', funcao(fonte, 'pararFundo'), funcao(fonte, 'devolverFoco'), funcao(fonte, 'fecharGaveta'), funcao(fonte, 'voltarGaveta'), funcao(fonte, 'abrirGaveta'), 'return { abrirGaveta, fecharGaveta, voltarGaveta };'].join('\n');
   const elementos = {};
-  const el = () => ({ hidden: true, className: '', filhos: [], dataset: {}, get childNodes() { return this.filhos; }, querySelector() { return this.filhos.find((f) => f && f.attrs && f.attrs.class === 'miolo') || null; }, setAttribute() {}, replaceChildren(...f) { this.filhos = f; }, addEventListener(t, fn) { this[`on${t}`] = fn; }, click() { this.onclick && this.onclick(); } });
-  const document = { getElementById: (id) => (elementos[id] = elementos[id] || el()) };
+  const atras = [{ inert: false }, { inert: false }];
+  const el = () => ({ hidden: true, className: '', filhos: [], dataset: {}, get childNodes() { return this.filhos; }, querySelector() { return this.filhos.find((f) => f && f.attrs && f.attrs.class === 'miolo') || null; }, setAttribute() {}, replaceChildren(...f) { this.filhos = f; }, addEventListener(t, fn) { this[`on${t}`] = fn; }, click() { this.onclick && this.onclick(); },
+    isConnected: true, focus() { document.activeElement = this; }, contains(x) { return x === this || this.filhos.some((f) => f && f.contains && f.contains(x)); }, querySelectorAll: () => [] });
+  const document = { getElementById: (id) => (elementos[id] = elementos[id] || el()), querySelectorAll: () => atras, body: el(), activeElement: null };
+  document.activeElement = document.body;
   const h = (tag, attrs = {}, ...filhos) => Object.assign(el(), { tag, attrs, filhos, onclick: attrs.onclick });
-  const api = new Function('document', 'h', 'icone', codigo)(document, h, () => null);
-  return { ...api, gaveta: () => elementos.gaveta };
+  const api = new Function('document', 'h', 'icone', 'conteudo', codigo)(document, h, () => null, document.getElementById('conteudo'));
+  return { ...api, el, document, atras, gaveta: () => elementos.gaveta };
 }
 
 test('Q2-2: a gaveta de cima responde a de baixo como fechada, uma vez só; a de cima segue aberta', () => {
@@ -84,4 +87,26 @@ test('com `chave`, trocar o título da ficha não a empilha sobre si, e duas de 
   assert.equal(temVoltar(g), false);
   g.abrirGaveta({ chave: 'tarefa|2', rotulo: 'Projeto', titulo: 'Logo final', miolo: [] });
   assert.equal(temVoltar(g), true, 'é outra tarefa, com o mesmo nome');
+});
+
+test('só com o teclado: a ficha recebe o foco, o que está atrás para, e fechar devolve o foco a quem abriu', () => {
+  const g = montarGaveta();
+  const botao = g.el();
+  botao.focus();
+  g.abrirGaveta({ titulo: 'Primeira', miolo: [] });
+  assert.equal(g.document.activeElement, g.gaveta());
+  assert.deepEqual(g.atras.map((x) => x.inert), [true, true]);
+  g.abrirGaveta({ titulo: 'Segunda', miolo: [] });
+  g.voltarGaveta();
+  assert.equal(g.document.activeElement, g.gaveta(), 'voltar continua na ficha');
+  assert.deepEqual(g.atras.map((x) => x.inert), [true, true]);
+  g.fecharGaveta();
+  assert.equal(g.document.activeElement, botao, 'quem abriu a primeira, não a segunda');
+  assert.deepEqual(g.atras.map((x) => x.inert), [false, false]);
+
+  g.abrirGaveta({ titulo: 'Primeira', miolo: [] });
+  botao.isConnected = false;
+  g.document.activeElement = g.document.body;
+  g.fecharGaveta();
+  assert.equal(g.document.activeElement, g.document.getElementById('conteudo'), 'o botão sumiu: começo da tela, e não lugar nenhum');
 });

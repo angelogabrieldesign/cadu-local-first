@@ -34,6 +34,7 @@ function semear() {
   cli('contrato', 'novo', '--cliente', 'c1', '--marca', 'm2', '--servico', 'Social media', '--valor', '900', '--entregas', '12', '--dia', '5', '--inicio', '2026-08-01', '--meses', '6');
   cli('contrato', 'entrega', 'ct1', 'Post de teste', '--em', HOJE);
   cli('proposta', 'nova', '--cliente', 'Cliente Com Link', '--servico', 'completa');
+  cli('proposta', 'nova', '--cliente', 'Cliente Mensal', '--contato', '+55 11 90000-7777', '--servico', 'social-media');
   const arquivo = path.join(dir, 'base.json');
   const base = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
   const p = base.propostas[0];
@@ -44,6 +45,15 @@ function semear() {
   const antiga = JSON.parse(fs.readFileSync(path.join(RAIZ, 'test', 'fixtures', 'base-antiga.json'), 'utf8'));
   base.clientes.push(antiga.clientes[0]);
   base.projetos = [...(base.projetos || []), { ...antiga.projetos[0], status: 'pausado' }];
+  // Uma mensal aceita pelo link e já paga, que ainda não virou contrato: só o aceite guarda o valor por mês.
+  const mensal = base.propostas[1];
+  Object.assign(mensal, { status: 'aprovada', escolha: { opcao: mensal.opcoes[0].nome, adicionais: [], pedidos: [], unico: 0, mensal: 1200, em: `${HOJE}T12:00:00Z` }, pagamentos: [{ parte: 'mensalidade', valor: 1200, em: HOJE }] });
+  // Um briefing respondido em parte: é de um assim que nasce a apresentação.
+  base.projetos.push({ ...antiga.projetos[0], id: 'pj-marca', nome: 'Projeto com briefing', status: 'pausado', demandas: [], rodadas: [], historico: [] });
+  const briefing = require('../src/core/briefing');
+  const b = briefing.doProjeto(base, base.projetos.at(-1), { em: HOJE });
+  b.publicacao = { slug: 'briefingantigo', url: 'https://propostas.estudio.example/b/briefingantigo', publicadaEm: `${HOJE}T09:00`, retiradaEm: null };
+  briefing.registrarRespostas(base, b.id, { marca: 'Marca Antiga', significado: 'Começou em casa' }, { em: `${HOJE}T10:00` });
   fs.writeFileSync(arquivo, JSON.stringify(base));
 }
 
@@ -113,7 +123,7 @@ const ROTEIRO = `(async () => {
   botao(document.querySelector('.agora'), 'Feito').click();
   await esperar(825);
   conferir('toque baixado sai da lista', conversas().length, 3);
-  conferir('aviso do toque', avisos(), (t) => /Toque baixado/.test(t));
+  conferir('aviso do toque', avisos(), (t) => /Contato marcado como feito/.test(t));
   const buscaDeHoje = document.querySelector('.cabeca input[type="search"]');
   buscaDeHoje.value = 'nome que não existe';
   buscaDeHoje.dispatchEvent(new Event('input'));
@@ -213,10 +223,10 @@ const ROTEIRO = `(async () => {
     await esperar(100);
     botao(document.querySelector('.abas-tela'), area).click();
     await esperar(400);
-    conferir('a área ' + area + ' abre dentro da Operação', texto('.cabeca h1') + ' / ' + texto('.abas-tela [aria-current]'), 'Operação / ' + area);
+    conferir('a área ' + area + ' abre dentro da Operação', [texto('.cabeca h1'), texto('.abas-tela [aria-current]'), texto('nav .ativo'), texto('.cabeca p').length > 10].join(' / '), [area, area, 'Operação', true].join(' / '));
   };
   await naOperacao('Apresentações');
-  conferir('sem deck ainda, explica de onde ele nasce', texto('.tela'), (t) => t.includes('nasce do briefing'));
+  conferir('sem apresentação ainda, explica de onde ela nasce', texto('.nada'), (t) => t.includes('nasce do briefing'));
 
   document.querySelector('nav [data-tela="operacao"]').click();
   await ate('.abas-tela');
@@ -243,6 +253,15 @@ const ROTEIRO = `(async () => {
   botao(document.querySelector('.acoes-cabeca'), 'Perguntar').nextElementSibling.click();
   await ate('.gaveta .opcoes-empilhadas button');
   conferir('o app oferece as dez perguntas', gaveta().querySelectorAll('.opcoes-empilhadas button').length, 10);
+  for (let i = 0; i < 10; i += 1) {
+    const b = gaveta().querySelectorAll('.opcoes-empilhadas button')[i];
+    const nome = b.textContent;
+    b.click();
+    await ate('.gaveta .miolo .grupo h2');
+    conferir('a resposta fala em tarefa e sem travessão: ' + nome, gaveta().querySelector('.miolo').textContent, (t) => !/demanda| — /i.test(nome + t));
+    botao(gaveta(), 'Outra pergunta').click();
+    await ate('.gaveta .opcoes-empilhadas button');
+  }
   botao(gaveta(), 'O que está atrasado').click();
   await ate('.gaveta .grupo h2');
   conferir('e responde na mesma ficha', texto('#gaveta'), (t) => t.includes('Outra pergunta'));
@@ -455,38 +474,40 @@ const ROTEIRO = `(async () => {
 
   // ── Mensais: o contrato aparece com a marca certa, e receber baixa o mês
   await naOperacao('Mensais');
-  await ate('.cartao-contrato');
-  for (let i = 0; i < 40 && !/900/.test(texto('.selo strong')); i += 1) await esperar(250);
-  conferir('receita recorrente no selo', texto('.selo strong'), (t) => t.includes('900'));
-  conferir('um contrato', document.querySelectorAll('.cartao-contrato').length, 1);
-  conferir('a marca do contrato, não a principal', texto('.cartao-contrato'), (t) => t.includes('Segunda Marca'));
-  conferir('entrega contada no mês', texto('.cartao-contrato'), (t) => t.includes('1 de 12'));
-  botao(document.querySelector('.cartao-contrato'), 'Recebi a mensalidade').click();
-  await esperar(825);
-  conferir('mensalidade registrada', avisos(), (t) => /Mensalidade registrada/.test(t));
-  document.querySelector('.cartao-contrato').click();
-  await esperar(550);
+  await ate('.tabela-nova.mensais');
+  conferir('o que entra por mês', texto('.numeros strong'), (t) => t.includes('900'));
+  conferir('um contrato, com a marca dele e não a principal', [...document.querySelectorAll('.tabela-nova.mensais .nome-link')].map((x) => x.textContent).join(), 'Cliente Antigo · Segunda Marca');
+  conferir('entrega contada no mês', texto('.tabela-nova.mensais tbody'), (t) => t.includes('1 de 12'));
+  conferir('o mês e o atraso do anterior', texto('.tabela-nova.mensais tbody'), (t) => t.includes('Venceu dia 5') && t.includes('mais 1 mês em atraso'));
+  botao(document.querySelector('.tabela-nova.mensais'), 'Recebi').click();
+  await quando(() => /Mensalidade de setembro recebida/.test(avisos()));
+  conferir('mensalidade registrada, e o atraso de agosto continua', texto('.tabela-nova.mensais tbody'), (t) => t.includes('Pago') && t.includes('1 mês em atraso'));
+  document.querySelector('.tabela-nova.mensais tbody tr').click();
+  await quando(() => !gaveta().hidden);
   conferir('a ficha do contrato abre com os meses', texto('#gaveta'), (t) => t.includes('Os meses') && t.includes('Peças entregues'));
   document.querySelector('.fundo-gaveta').click();
-  await esperar(275);
+  await esperar(100);
 
   // ── Portfólio: ordem muda
   await naOperacao('Portfólio');
   await esperar(660);
-  const nomes = () => [...document.querySelectorAll('.projeto strong')].map((x) => x.textContent);
+  const nomes = () => [...document.querySelectorAll('.tabela-nova.portfolio .nome-link')].map((x) => x.textContent);
   const antes = nomes();
   conferir('cinco projetos', antes.length, 5);
-  document.querySelectorAll('.projeto')[0].querySelector('[title="Mais para o fim"]').click();
-  await esperar(825);
+  const descer = document.querySelector('.tabela-nova.portfolio [title="Mais para o fim"]');
+  descer.focus();
+  descer.click();
+  await quando(() => nomes()[0] === antes[1]);
+  conferir('o foco vai junto com o trabalho', document.activeElement.getAttribute('aria-label'), 'Mais para o fim: ' + antes[0]);
   conferir('trocou de lugar', nomes()[0], antes[1]);
 
   // ── Serviços: preço salvo ao sair do campo
   await naOperacao('Serviços');
   await esperar(660);
-  const preco = document.querySelector('.tabela .preco');
+  const preco = document.querySelector('.servicos .preco');
   preco.value = '420';
   preco.dispatchEvent(new Event('change'));
-  await esperar(660);
+  await quando(() => /420,00/.test(avisos()));
   conferir('preço salvo', avisos(), (t) => /420,00/.test(t));
 
   document.querySelector('nav [data-tela="projetos"]').click();
@@ -510,8 +531,9 @@ const ROTEIRO = `(async () => {
   };
 
   conferir('o app abre no escuro', document.body.classList.contains('escuro'), true);
-  const cartaoEscuro = document.querySelector('.cartao, .tabela-clientes, .cartao-contrato');
-  if (cartaoEscuro) {
+  const cartaoEscuro = document.querySelector('.tabela-nova');
+  conferir('há uma lista para medir', Boolean(cartaoEscuro), true);
+  {
     const fundo = getComputedStyle(cartaoEscuro).backgroundColor;
     const texto = getComputedStyle(cartaoEscuro).color;
     conferir('no escuro, o texto continua legível no cartão', Math.round(contraste(fundo, texto) * 10) / 10, (v) => v >= 4.5);
@@ -527,30 +549,38 @@ const ROTEIRO = `(async () => {
   conferir('a Memória saiu do menu principal', document.querySelector('nav > [data-tela="memoria"]'), null);
   document.querySelector('.pe-lateral [data-tela="configuracoes"]').click();
   await esperar(660);
-  conferir('as configurações dizem de onde vem cada coisa', texto('.tela'), (t) => t.includes('Onde os dados moram') && t.includes('Publicação') && !t.includes('Motor'));
-  conferir('a marca de quem usa e o crédito do autor', texto('.tela'), (t) => t.includes('Estúdio Exemplo') && t.includes('Desenvolvido por Ângelo Gabriel Designer'));
-  conferir('o cartão entre computadores aparece', texto('#cartao-entre'), (t) => t.includes('Entre computadores') && t.includes('Chave do outro computador'));
-  conferir('e o do Google, com o botão de conectar', texto('.tela'), (t) => t.includes('Google Drive e Meet'));
-  document.querySelector('#cartao-entre input').value = 'curta';
-  [...document.querySelectorAll('#cartao-entre button')].find((b) => b.textContent === 'Ligar').click();
-  await esperar(660);
-  conferir('chave curta é recusada com o motivo', document.body.textContent, (t) => t.includes('chave de sincronia inválida'));
-  const cartaoAt = [...document.querySelectorAll('.cartao')].find((c) => c.textContent.includes('Atualização do app'));
-  conferir('o cartão da atualização aparece, ligado', cartaoAt && cartaoAt.querySelector('input[type=checkbox]').checked, true);
-  cartaoAt.querySelector('input[type=checkbox]').click();
-  await esperar(500);
-  const desligado = [...document.querySelectorAll('.cartao')].find((c) => c.textContent.includes('Atualização do app'));
-  conferir('desligada, a dica aponta as Releases do GitHub', desligado.textContent, (t) => t.includes('Desligada') && t.includes('GitHub'));
-  desligado.querySelector('input[type=checkbox]').click();
-  await esperar(500);
-  conferir('e religa', [...document.querySelectorAll('.cartao')].find((c) => c.textContent.includes('Atualização do app')).querySelector('input').checked, true);
-
-  await naOperacao('Portfólio');
-  botao(document.querySelector('.acoes-cabeca'), 'Site').click();
-  await esperar(385);
-  conferir('a gaveta do site pede nome e endereço', texto('#gaveta'), (t) => t.includes('Nome') && t.includes('Endereço') && t.includes('Pôr no portfólio'));
-  document.querySelector('.fundo-gaveta').click();
-  await esperar(250);
+  const aba = async (nome) => { botao(document.querySelector('.abas-tela'), nome).click(); await quando(() => texto('.abas-tela [aria-current]') === nome); };
+  conferir('Ajustes tem as quatro abas', [...document.querySelectorAll('.abas-tela button')].map((x) => x.textContent).join(), 'Sua marca,Dados e backup,Contas ligadas,O app');
+  conferir('Sua marca mostra e diz onde se edita', texto('.tela'), (t) => t.includes('Estúdio Exemplo') && t.includes('Aqui você só confere') && t.includes('marca.local.json'));
+  conferir('e não tem campo para escrever', document.querySelectorAll('.tela input, .tela textarea').length, 0);
+  conferir('nem mostra o documento e a chave Pix', texto('.tela'), (t) => !t.includes('00.000.000') && !t.includes('00000000000191') && t.includes('Chave: CNPJ'));
+  await aba('Dados e backup');
+  conferir('os dados dizem onde moram', texto('.tela'), (t) => t.includes('Pasta de dados') && t.includes('design-tela-'));
+  document.querySelector('[aria-label="Abrir a pasta de dados"]').click();
+  document.querySelector('[aria-label="Abrir as cópias"]').click();
+  botao(document.querySelector('.tela'), 'Copiar o caminho').click();
+  await quando(() => /Caminho copiado/.test(avisos()));
+  await aba('Contas ligadas');
+  conferir('as contas, sem jargão', texto('.tela'), (t) => t.includes('Google Drive e Meet') && t.includes('Cloudflare') && t.includes('Biel') && !/wrangler|OAuth/i.test(t));
+  conferir('o outro computador', texto('#entre-computadores'), (t) => t.includes('Outro computador') && t.includes('Chave do outro computador'));
+  document.querySelector('#entre-computadores input').value = 'curta';
+  botao(document.querySelector('#entre-computadores'), 'Ligar').click();
+  await quando(() => /chave de sincronia inválida/i.test(avisos()));
+  conferir('chave curta é recusada com o motivo', avisos(), (t) => /chave de sincronia inválida/i.test(t));
+  await aba('O app');
+  conferir('a versão e o crédito do autor', texto('.tela'), (t) => t.includes('Versão') && t.includes('Desenvolvido por Ângelo Gabriel Designer'));
+  botao(document.querySelector('.tela'), 'Desenvolvido por').click();
+  const chaveDaAtualizacao = () => document.querySelector('#atualizacao input[type=checkbox]');
+  conferir('a atualização aparece, ligada', chaveDaAtualizacao().checked, true);
+  chaveDaAtualizacao().click();
+  await quando(() => texto('#atualizacao').includes('Desligada'));
+  conferir('desligada, a dica aponta as Releases do GitHub', texto('#atualizacao'), (t) => t.includes('Desligada') && t.includes('GitHub'));
+  chaveDaAtualizacao().click();
+  await quando(() => texto('#atualizacao').includes('Ligada.'));
+  conferir('e religa', chaveDaAtualizacao().checked, true);
+  botao(document.querySelector('.tela'), 'Trocar entre claro e escuro').click();
+  conferir('o tema também troca por aqui', document.body.classList.contains('escuro'), false);
+  document.getElementById('troca-tema').click();
 
   // ── Calendário: do vazio ao post postado, sem sair da tela
   const noCalendario = async () => { document.querySelector('nav [data-tela="calendario"]').click(); await esperar(500); };
@@ -828,7 +858,7 @@ const ROTEIRO = `(async () => {
   gaveta().querySelector('.menu-da-ficha button').click();
   await ateQue('a pergunta é copiada', () => avisos().includes('Pergunta copiada'));
   await abrirCliente('c1');
-  for (const [nome, titulo] of [['Identidade visual', 'Identidade visual'], ['Social media', 'Social media'], ['Proposta 2026', 'Cliente Antigo']]) {
+  for (const [nome, titulo] of [['Identidade visual', 'Identidade visual'], ['Social media', 'Cliente Antigo · Segunda Marca'], ['Proposta 2026', 'Cliente Antigo']]) {
     const alvo_ = [...gaveta().querySelectorAll('.nome-link')].find((x) => x.textContent.startsWith(nome));
     if (!alvo_) { falhas.push('trabalho sem linha: ' + nome + ' | ' + [...gaveta().querySelectorAll('.nome-link')].map((x) => x.textContent).join()); continue; }
     alvo_.click();
@@ -897,6 +927,267 @@ const ROTEIRO = `(async () => {
   await ateQue('quem não tem nada se apaga', () => gaveta().hidden && !document.querySelector('.quadro-novo').textContent.includes('De Passagem'));
   fecharGaveta();
 
+  // ── Operação: cada botão das seis áreas, conferido no que ele muda
+  const linhaDe = (nome) => [...document.querySelectorAll('#conteudo :is(tbody tr, .linha)')].find((x) => x.textContent.includes(nome));
+  const contrato = async (servico) => (await chamar('contratos')).lista.find((x) => x.servico === servico);
+  const mensal = await proposta('Cliente Mensal');
+  await irPara('mensais');
+  conferir('a mensal vendida pede contrato', texto('.faixa-aviso'), (t) => t.includes('Cliente Mensal') && t.includes('ainda não tem contrato'));
+  clicar('Criar o contrato', document.querySelector('.faixa-aviso'));
+  await ateQue('o contrato nasce da proposta e a ficha abre', async () => (await chamar('contratos')).lista.some((x) => x.propostaNumero === mensal.numero) && texto('#gaveta h2').includes('Cliente Mensal') && !document.querySelector('.faixa-aviso'));
+  clicar('Apagar este contrato');
+  await ateQue('contrato sem pagamento se apaga', async () => !(await chamar('contratos')).lista.some((x) => x.propostaNumero === mensal.numero) && gaveta().hidden);
+  clicar('Novo contrato', document.querySelector('.cabeca'));
+  escreverNo('Cliente', 'c1');
+  escreverNo('Marca', 'm2');
+  escreverNo('Serviço', 'Fotos do mês');
+  escreverNo('Valor por mês', '1.250,50');
+  escreverNo('Peças por mês', '4');
+  escreverNo('Vence dia', '20');
+  escreverNo('Começa em', '2026-07-01');
+  escreverNo('Meses', '12');
+  clicar('Criar contrato');
+  await ateQue('o contrato novo guarda tudo', async () => { const c = await contrato('Fotos do mês'); return c && [c.valor, c.entregasPorCiclo, c.diaCobranca, c.meses, c.marca].join() === '1250.5,4,20,12,Segunda Marca'; });
+  clicar('Guardar entrega de Cliente Antigo · Segunda Marca', linhaDe('Fotos do mês'));
+  clicar('Guardar entrega');
+  conferir('entrega sem nome não passa', avisos(), (t) => t.includes('Escreva o que saiu'));
+  escreverNo('O que saiu', 'Fotos da fachada');
+  escreverNo('Tipo', 'arte');
+  escreverNo('Quando', '2026-09-10');
+  clicar('Guardar entrega');
+  await ateQue('a entrega entra no mês dela', async () => (await contrato('Fotos do mês')).entregas[0].tipo === 'arte' && linhaDe('Fotos do mês').textContent.includes('1 de 4'));
+  linhaDe('Fotos do mês').click();
+  await ateQue('a ficha do contrato', () => ficha().includes('Os meses') && ficha().includes('Fotos da fachada') && ficha().includes('jun/27'));
+  clicar('Recebi julho de Cliente Antigo · Segunda Marca');
+  await ateQue('recebe o mês escolhido, na mesma ficha', async () => (await contrato('Fotos do mês')).pagamentos[0].mes === '2026-07' && ficha().includes('Pago em') && semVoltar());
+  clicar('Guardar entrega');
+  await ateQue('a entrega abre por cima', () => texto('#gaveta h2') === 'O que você entregou?');
+  escreverNo('O que saiu', 'Fotos do balcão');
+  escreverNo('Quando', '2026-09-11');
+  clicar('Guardar entrega');
+  await ateQue('e volta para a ficha, atualizada', () => ficha().includes('Fotos do balcão') && ficha().includes('2 de 4'));
+  for (const [b, feito, estado] of [['Pausar', 'Contrato pausado', 'pausado'], ['Retomar', 'Contrato de volta', 'ativo']]) {
+    clicar(b);
+    await ateQue(b, async () => (await contrato('Fotos do mês')).status === estado && avisos().includes(feito));
+  }
+  clicar('Renovar por 6 meses');
+  await ateQue('renovar soma seis meses', async () => (await contrato('Fotos do mês')).meses === 18 && ficha().includes('dez/27'));
+  clicar('Encerrar');
+  await ateQue('encerrar', async () => (await contrato('Fotos do mês')).status === 'encerrado' && texto('.situacao-da-ficha').includes('Encerrado') && !botao(gaveta(), 'Encerrar'));
+  clicar('Ver o cliente');
+  await ateQue('leva ao cliente', () => texto('#gaveta h2') === 'Cliente Antigo');
+  voltar();
+  await ateQue('e volta ao contrato', () => ficha().includes('Os meses'));
+  clicar('Apagar este contrato');
+  await ateQue('com dinheiro dentro, pergunta de novo e apaga', async () => !(await contrato('Fotos do mês')) && gaveta().hidden);
+
+  // Portfólio. O que vem da internet é de mentira; o resto grava de verdade.
+  await irPara('portfolio');
+  const trabalho = async (nome) => (await chamar('portfolio')).lista.find((x) => x.nome === nome);
+  const primeiro = (await chamar('portfolio')).lista[0].nome;
+  document.querySelector('[role="switch"]').focus();
+  document.activeElement.click();
+  await ateQue('tirar das propostas', async () => (await trabalho(primeiro)).ativo === false && document.querySelectorAll('[role="switch"][aria-checked="false"]').length === 1);
+  conferir('o teclado fica no mesmo interruptor', document.activeElement.getAttribute('aria-label'), primeiro + ' nas propostas');
+  document.activeElement.click();
+  await ateQue('e voltar', async () => (await trabalho(primeiro)).ativo !== false);
+  const chamarDeVerdade = chamar;
+  const lido = { tipo: 'behance-projeto', url: 'https://www.behance.net/gallery/778899/Rotulos', chave: 'behance:778899', titulo: 'Rótulos de compota', imagem: null };
+  chamar = async (canal, dados) => (canal === 'portfolioBehance' ? [{ url: lido.url, chave: lido.chave, nomeProvavel: 'Rótulos de compota', dono: null }, { url: 'https://www.behance.net/gallery/1/x', chave: 'x', nomeProvavel: 'Outro', dono: { id: 'a', nome: 'Marca' } }] : canal === 'portfolioLerLink' ? lido : chamarDeVerdade(canal, dados));
+  clicar('Adicionar', document.querySelector('.cabeca'));
+  clicar('Trazer do Behance');
+  await ateQue('o Behance lista o que falta e o que já está', () => ficha().includes('Rótulos de compota') && ficha().includes('No portfólio'));
+  clicar('Trazer Rótulos de compota');
+  await ateQue('o link lido pede a imagem', () => gaveta().querySelector('.pe .botao.chamar') && gaveta().querySelector('.pe .botao.chamar').disabled && ficha().includes('não trouxe a capa'));
+  clicar('Escolher a imagem');
+  await esperar(300);
+  conferir('sem escolher, nada entra', Boolean(await trabalho('Rótulos de compota')), false);
+  chamar = chamarDeVerdade;
+  fecharGaveta();
+  clicar('Adicionar', document.querySelector('.cabeca'));
+  clicar('Subir uma imagem');
+  escreverNo('Nome', 'Cartaz');
+  clicar('Escolher a imagem');
+  await esperar(300);
+  conferir('a imagem também', Boolean(await trabalho('Cartaz')), false);
+  voltar();
+  clicar('Colar um link');
+  escreverNo('Link', 'https://outra.example/x');
+  seco();
+  clicar('Ler o link');
+  await ateQue('link de outro lugar é recusado', () => avisos().length > 10);
+  voltar();
+  clicar('Pôr um site');
+  escreverNo('Nome', 'Feira Exemplo');
+  escreverNo('Endereço', 'https://feira-que-nao-existe.example');
+  clicar('Pôr no portfólio');
+  await ateQue('o site entra', async () => Boolean(await trabalho('Feira Exemplo')) && linhaDe('Feira Exemplo'));
+  linhaDe('Feira Exemplo').click();
+  await ateQue('a ficha do site', () => texto('#gaveta h2') === 'Feira Exemplo' && ficha().includes('Tirar o print'));
+  escreverNo('Novo link', lido.url);
+  clicar('Ligar');
+  await ateQue('ligar um link', async () => (await trabalho('Feira Exemplo')).links.length === 1 && ficha().includes('Desligar') && escreverNo('Novo link', '') && semVoltar());
+  clicar('Abrir no Behance');
+  clicar('Desligar o link do Behance');
+  await ateQue('desligar', async () => (await trabalho('Feira Exemplo')).links.length === 0 && ficha().includes('Nenhum link'));
+  gaveta().querySelector('[role="switch"]').click();
+  await ateQue('o interruptor da ficha', async () => (await trabalho('Feira Exemplo')).ativo === false && ficha().includes('Fora das propostas novas'));
+  clicar('Apagar este trabalho');
+  await ateQue('apagar do portfólio', async () => !(await trabalho('Feira Exemplo')) && gaveta().hidden);
+  chamar = async (canal, dados) => (canal === 'portfolio' ? { ...(await chamarDeVerdade(canal, dados)), sitePendente: true } : chamarDeVerdade(canal, dados));
+  await irPara('portfolio');
+  chamar = chamarDeVerdade;
+  clicar('Publicar site', document.querySelector('.faixa-aviso'));
+  await ateQue('publicar o site tira a faixa', () => avisos().includes('Site publicado') && !document.querySelector('.faixa-aviso'));
+
+  // Apresentação: o que foi salvo fica, e o que está pela metade atravessa
+  await chamar('projetoEditar', { id: 'pj-marca', campos: { status: 'aberto' } });
+  await irPara('apresentacoes');
+  const apres = async () => (await chamar('apresentacoes')).lista[0];
+  clicar('Nova apresentação', document.querySelector('.cabeca'));
+  escreverNo('De qual projeto', 'pj-marca');
+  clicar('Criar');
+  await ateQue('a apresentação nasce do briefing e já abre', () => texto('#gaveta h2') === 'Marca Antiga' && gaveta().querySelectorAll('.linha.slide').length === 14);
+  const daApres = (nome) => gaveta().querySelector('details[data-secao="' + nome + '"]');
+  clicar('Preencher Paleta de cores');
+  conferir('o slide leva à parte dele, com o cursor no campo', daApres('Paleta de cores').open && daApres('Paleta de cores').contains(document.activeElement), true);
+  gaveta().querySelector('[data-solto="conceito"]').value = 'Conceito pela metade';
+  clicar('Mais uma cor');
+  const naCor = (campo, i, v) => { gaveta().querySelector('[data-solto="cor-' + campo + '-' + i + '"]').value = v; };
+  naCor('nome', 3, 'Folha');
+  naCor('nome', 1, 'Latão');
+  naCor('hex', 1, '#c9a26b');
+  naCor('uso', 1, 'destaque');
+  naCor('nome', 0, 'Grão');
+  clicar('Tirar Construção da apresentação');
+  await ateQue('tirar um slide opcional', async () => (await apres()).slidesFora.includes('construcao') && ficha().includes('Fora da apresentação'));
+  conferir('a cor por salvar e a linha a mais continuam', gaveta().querySelector('[data-solto="cor-nome-3"]').value, 'Folha');
+  clicar('Salvar as cores');
+  await ateQue('as cores ficam, sem a linha sem nome', async () => (await apres()).paleta.map((c) => c.nome + c.uso).join() === 'Grão,Latãodestaque,Folha' && (gaveta().querySelector('[data-solto="cor-nome-2"]') || {}).value === 'Folha' && !gaveta().querySelector('[data-solto="cor-nome-3"]'));
+  conferir('o conceito pela metade atravessou', gaveta().querySelector('[data-solto="conceito"]').value, 'Conceito pela metade');
+  clicar('Salvar o conceito');
+  await ateQue('salvar o conceito', async () => (await apres()).conceito === 'Conceito pela metade');
+  escreverNo('Letra dos títulos', 'Oswald');
+  escreverNo('Letra do texto', 'Figtree');
+  escreverNo('Por que esta nos títulos', 'Lembra placa');
+  clicar('Salvar as letras');
+  await ateQue('salvar as letras', async () => (await apres()).tipografia.notasDisplay === 'Lembra placa');
+  clicar('Voltar Construção');
+  await ateQue('o slide volta', async () => !(await apres()).slidesFora.length && gaveta().querySelectorAll('.linha.slide').length === 14);
+  seco();
+  clicar('Subir arte em A marca nas redes');
+  await esperar(300);
+  conferir('sem escolher a imagem, não diz que guardou', avisos(), '');
+  clicar('Ver a apresentação Marca Antiga');
+  clicar('Salvar o PDF de Marca Antiga');
+  await ateQue('o PDF sai, mesmo com slide faltando', () => /PDF salvo em .*\\.pdf/.test(avisos()));
+  clicar('Apagar esta apresentação');
+  await ateQue('apagar a apresentação', async () => !(await chamar('apresentacoes')).lista.length && gaveta().hidden && document.querySelector('.nada'));
+
+  // Documentos
+  await irPara('documentos');
+  clicar('Gerar documento', document.querySelector('.cabeca'));
+  conferir('os quatro tipos', gaveta().querySelectorAll('select')[2].options.length, 4);
+  escreverNo('Documento', 'relatorio');
+  conferir('o relatório pede o mês', [...gaveta().querySelectorAll('label')].find((x) => x.textContent.startsWith('Mês')).hidden, false);
+  escreverNo('Cliente', 'c-antigo');
+  escreverNo('Documento', 'resumo');
+  clicar('Gerar');
+  await ateQue('o documento sai e entra na lista', () => gaveta().hidden && Boolean(linhaDe('só neste computador')));
+  clicar('Abrir', linhaDe('só neste computador'));
+  await esperar(200);
+  clicar('Apagar este documento', linhaDe('só neste computador'));
+  await ateQue('apagar tira da lista', () => !linhaDe('só neste computador'));
+  clicar('Ver a pasta de Cliente Exemplo no Drive', document.getElementById('conteudo'));
+  await ateQue('sem Google, a pasta diz que não leu', () => ficha().includes('Não consegui ler o Drive'));
+  fecharGaveta();
+
+  // Briefings
+  const briefingDe = async (nome) => (await chamar('briefings')).lista.find((x) => x.cliente.nome === nome);
+  await irPara('briefing');
+  conferir('a aba não cria briefing solto', Boolean(botao(document.getElementById('conteudo'), 'Novo briefing')), false);
+  clicar('Buscar respostas', document.querySelector('.cabeca'));
+  await ateQue('buscar sem novidade', () => avisos().includes('Nenhuma resposta nova'));
+  clicar('Criar e pôr no ar o briefing de Cliente Mensal', document.getElementById('conteudo'));
+  await ateQue('a venda ganha o briefing, no ar', async () => { const b = await briefingDe('Cliente Mensal'); return b && b.estado === 'enviado' && b.link; });
+  clicar('Mandar: briefing de Cliente Mensal', document.getElementById('conteudo'));
+  await ateQue('mandar abre o WhatsApp', () => avisos().includes('WhatsApp de Cliente Mensal aberto'));
+  linhaDe('Cliente Mensal').click();
+  await ateQue('a ficha do briefing', () => ficha().includes('No ar desde') && ficha().includes('Esperando resposta'));
+  clicar('Copiar link');
+  clicar((await briefingDe('Cliente Mensal')).propostaNumero);
+  await ateQue('leva à proposta', () => texto('#gaveta h2') === 'Cliente Mensal' && ficha().includes('Recebimento'));
+  voltar();
+  await ateQue('e volta', () => ficha().includes('No ar desde'));
+  conferir('com o link no ar, não oferece apagar', Boolean(botao(gaveta(), 'Apagar este briefing')), false);
+  fecharGaveta();
+  conferir('respondido em parte diz quanto falta', linhaDe('Cliente Exemplo').textContent, (t) => /Faltam \\d+ respostas/.test(t));
+  clicar('Ver respostas: briefing de Cliente Exemplo', document.getElementById('conteudo'));
+  await ateQue('as respostas', () => ficha().includes('Começou em casa') && ficha().includes('Não respondeu'));
+  clicar('Copiar tudo');
+  fecharGaveta();
+  clicar('Ver as perguntas de Identidade visual', document.getElementById('conteudo'));
+  await ateQue('as perguntas', () => gaveta().querySelectorAll('.linha').length === 30);
+  fecharGaveta();
+  clicar('Projeto com briefing', linhaDe('Cliente Exemplo'));
+  await ateQue('o projeto do briefing abre', () => texto('.cabeca h1') === 'Projeto com briefing');
+  abaDoProjeto('Briefing');
+  clicar('Desligar do projeto', document.getElementById('conteudo'));
+  await ateQue('desligar do projeto', () => Boolean(botao(document.getElementById('conteudo'), 'Ligar a este projeto')));
+  clicar('Ligar a este projeto', document.getElementById('conteudo'));
+  await ateQue('e ligar', () => Boolean(botao(document.getElementById('conteudo'), 'Desligar do projeto')));
+  clicar('Novo briefing', document.getElementById('conteudo'));
+  clicar('Criar o briefing');
+  await ateQue('dentro do projeto se cria', () => gaveta().hidden && document.querySelectorAll('.briefing-do-projeto').length === 2);
+
+  await irPara('briefing');
+  linhaDe('Fora do ar').click();
+  await ateQue('a ficha do que está fora do ar', () => Boolean(botao(gaveta(), 'Apagar este briefing')));
+  clicar('Apagar este briefing');
+  await ateQue('apagar o briefing', () => gaveta().hidden && !linhaDe('Fora do ar'));
+
+  // Serviços: o campo recusado volta ao que era, e a tela não se redesenha embaixo de quem escreve
+  await irPara('servicos');
+  const servico = async () => (await chamar('servicos')).lista[0];
+  const campoS = (classe) => document.querySelector('.servicos ' + classe);
+  const oPreco = campoS('.preco');
+  mudarCampo(oPreco, '1.250,50');
+  await ateQue('valor com milhar e vírgula', async () => (await servico()).preco === 1250.5 && oPreco.value === '1.250,5');
+  seco();
+  mudarCampo(oPreco, 'abc');
+  await ateQue('valor recusado volta', () => avisos().includes('Valor inválido') && oPreco.value === '1.250,5');
+  mudarCampo(campoS('.dias'), '12');
+  await ateQue('o prazo', async () => (await servico()).prazoDias === 12 && avisos().includes('12 dias úteis'));
+  campoS('input[type="checkbox"]').click();
+  await ateQue('a partir de', async () => (await servico()).aPartirDe === true);
+  conferir('os mesmos campos na tela', oPreco.isConnected, true);
+  clicar('Novo serviço', document.querySelector('.cabeca'));
+  escreverNo('Nome', 'Cartaz de feira');
+  escreverNo('Categoria', 'Impressos');
+  escreverNo('Valor sugerido', '180');
+  escreverNo('Prazo', '3');
+  escreverNo('O que inclui', 'Uma arte\\nArquivo para a gráfica');
+  clicar('Cadastrar');
+  await ateQue('o serviço novo, na categoria dele', () => gaveta().hidden && linhaDe('Cartaz de feira') && linhaDe('Impressos'));
+  clicar('Tirar Cartaz de feira da tabela', linhaDe('Cartaz de feira'));
+  await ateQue('tirar da tabela', () => !linhaDe('Cartaz de feira'));
+
+  // Só com o teclado: a ficha recebe o foco, o que está atrás não responde, e Esc devolve o lugar
+  await irPara('mensais');
+  const nomeNaLista = document.querySelector('.tabela-nova .nome-link');
+  nomeNaLista.focus();
+  nomeNaLista.click();
+  await ateQue('a ficha recebe o foco', () => gaveta().contains(document.activeElement) && document.getElementById('conteudo').inert);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  conferir('Esc devolve o foco à linha', document.activeElement === nomeNaLista && !document.getElementById('conteudo').inert, true);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+  const campoDaBusca = document.querySelector('.busca-caixa input');
+  await ateQue('a busca abre com o cursor', () => document.activeElement === campoDaBusca && document.querySelectorAll('.busca-item').length > 5);
+  campoDaBusca.value = 'portfolio';
+  campoDaBusca.dispatchEvent(new Event('input'));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  await ateQue('e leva à área da Operação', () => texto('.cabeca h1') === 'Portfólio');
+
   return falhas.length ? 'FALHAS\\n' + falhas.join('\\n') : 'TUDO OK';
 })().catch((erro) => 'EXPLODIU depois de "' + window.__ultimo + '": ' + erro.message)`;
 
@@ -926,6 +1217,13 @@ const FORA = {
   'a página como o cliente vê': saiu('janela', /^\/proposta\/2026-\d+$/),
   'o contrato': saiu('arquivo', /Contrato-2026-\d+.*\.html$/),
   'a escolha do arquivo para o Drive': saiu('escolher', /^$/),
+  'o briefing no WhatsApp, com o link': saiu('link', /^https:\/\/wa\.me\/\d+\?text=.*%2Fb%2F/),
+  'a apresentação como o cliente vê': saiu('janela', /\/apresentacoes\/[^/]+\.html$/),
+  'o documento gerado, na pasta e depois aberto': saiu('pasta', /\/documentos\/[^/]+\.pdf$/) && saiu('arquivo', /\/documentos\/[^/]+\.pdf$/),
+  'o link do trabalho no Behance': saiu('link', /^https:\/\/www\.behance\.net\/gallery\/77/),
+  'o Instagram do autor': saiu('link', /^https:\/\/www\.instagram\.com\/angelogabrieldesigner\/$/),
+  'a pasta de dados e a das cópias': saiu('arquivo', /design-tela-[^/\\]+$/) && saiu('arquivo', /backups$/),
+  'o caminho da base': saiu('copiado', /base\.json$/),
 };
 const naoSairam = resultado === 'TUDO OK' ? Object.keys(FORA).filter((x) => !FORA[x]) : [];
 

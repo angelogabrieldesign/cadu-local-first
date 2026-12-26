@@ -61,3 +61,12 @@ test('a busca também tem botão no menu', () => {
   assert.match(html, /<button id="abrir-busca"[^>]*⌘K ou Ctrl\+K/);
   assert.match(TELA, /getElementById\('abrir-busca'\)\.addEventListener\('click', \(\) => void abrirBusca\(\)\)/);
 });
+
+test('numa lista de botões iguais, a busca diz de quem é cada um', () => {
+  const ctx = {};
+  vm.runInNewContext(`${trecho('const nomeDoBotao =', ';\n')}\nthis.f = nomeDoBotao;`, ctx);
+  const b = (textContent, atributos = {}) => ({ textContent, getAttribute: (k) => atributos[k] || null });
+  assert.strictEqual(ctx.f(b('Recebi', { 'aria-label': 'Recebi agosto de Lia' })), 'Recebi agosto de Lia');
+  assert.strictEqual(ctx.f(b('  Nova\n proposta ')), 'Nova proposta');
+  assert.strictEqual(ctx.f(b('', { title: 'Fechar' })), 'Fechar');
+});

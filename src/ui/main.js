@@ -88,6 +88,9 @@ function raizDoProjeto() {
   return aqui;
 }
 
+/** O app instalado leva uma cópia da marca. No Mac de quem o gerou, a que vale editar é a do projeto; no Windows não há projeto, e vale a do próprio app. */
+const marcaVemDoProjeto = () => fs.existsSync(path.join(RAIZ, 'src'));
+
 function semearSite(pacote, raiz) {
   const copiar = (de, para) => {
     for (const n of fs.readdirSync(de)) {
@@ -355,15 +358,20 @@ const canais = {
   },
   googleConectar: async () => {
     const c = clienteGoogle();
-    if (!c) throw new Error('falta o seu cliente OAuth do Google — veja o passo "Google" do GUIA-DA-IA.md');
+    if (!c) throw new Error('falta criar o acesso do Google. O passo a passo está no GUIA-DA-IA.md, parte 7');
     await google.conectar({ diretorioDados: store.diretorioDados(), ...c, abrirNavegador: (url) => shell.openExternal(url) });
     return true;
   },
 
   configuracoes: () => ({
-    marca: { nome: MARCA.nome, primeiroNome: MARCA.primeiroNome, instagram: MARCA.instagram, instagramUrl: MARCA.instagramUrl, recursos: MARCA.recursos, eu: EU },
-    dados: { pasta: store.diretorioDados(), base: path.join(store.diretorioDados(), 'base.json'), raiz: RAIZ },
-    publicacao: { urlBase: MARCA.urlBase, conta: 'a que está logada no wrangler', kv: 'PROPOSTAS' },
+    marca: { nome: MARCA.nome, primeiroNome: MARCA.primeiroNome, instagram: MARCA.instagram, instagramUrl: MARCA.instagramUrl, recursos: MARCA.recursos, eu: EU,
+      profissao: MARCA.profissao, cidade: MARCA.cidade, whatsapp: MARCA.whatsapp, foto: Boolean(MARCA.foto), quemSou: MARCA.quemSou.length,
+      // Só se está preenchido: o documento e a chave não precisam ir para a tela.
+      pix: MARCA.pix ? `Chave: ${MARCA.pix.tipo || 'preenchida'}` : '', contrato: Boolean(MARCA.contrato.nome && MARCA.contrato.documento),
+      arquivo: path.join(marcaVemDoProjeto() ? RAIZ : path.join(__dirname, '..', '..'), 'marca.local.json'),
+      gerarDeNovo: Boolean(app.isPackaged) && marcaVemDoProjeto() },
+    dados: { pasta: store.diretorioDados(), base: path.join(store.diretorioDados(), 'base.json'), copias: store.diretorioBackups(), raiz: RAIZ },
+    publicacao: { urlBase: MARCA.urlBase, conta: 'a que está conectada neste computador', kv: 'PROPOSTAS' },
     servidorLocal: enderecoLocal,
     versao: require('../core/lancamento').numeroDoPacote(require('../../package.json').version),
   }),
@@ -445,7 +453,7 @@ const canais = {
       return projetos.apagarDemanda(base, id, demandaId, { conferir: true, mesmoAssim: mesmoAssim === true }).titulo;
     } catch (erro) {
       throw new Error(String((erro && erro.message) || 'não consegui apagar')
-        .replace('; para apagar assim mesmo: --mesmo-assim', ' — ou apague mesmo assim')
+        .replace('; para apagar assim mesmo: --mesmo-assim', ', ou apague mesmo assim')
         .replace(' (aprovacao lista)', ', na lista de envios do projeto'));
     }
   }),
@@ -594,7 +602,7 @@ const canais = {
   apresentacoes() {
     const base = abrir();
     return {
-      lista: apresentacao.listar(base),
+      lista: apresentacao.listar(base).map((a) => ({ ...a, slides: apresentacao.montar(base, a.id) })),
       slides: apresentacao.SLIDES,
       projetos: projetos.listar(base, { status: 'aberto' }).filter((p) => p.tipo === 'identidade').map((p) => ({ id: p.id, nome: p.nome, cliente: p.cliente })),
     };
@@ -742,7 +750,7 @@ const canais = {
   projetoReferenciaRemover: ({ id, refId }) => gravando((base) => referencias.remover(base, id, refId, { dir: store.diretorioDados() }).id),
   projetoReferenciaPrint: async ({ id, refId }) => {
     const r = await printDaReferencia(id, refId, { refazer: true });
-    if (!r.ok) throw new Error(`sem print desta vez — ${r.motivo}`);
+    if (!r.ok) throw new Error(`sem print desta vez: ${r.motivo}`);
     return true;
   },
   // O endereço sai da BASE, não da janela: é assim que um link http da referência abre sem
@@ -751,7 +759,7 @@ const canais = {
     const ref = referencias.buscar(projetos.buscar(abrir(), id), refId);
     if (ref.tipo === 'imagem') {
       if (!referencias.naPasta(store.diretorioDados(), ref.arquivo)) throw new Error('essa imagem não está na pasta de referências do app');
-      if (!fs.existsSync(ref.arquivo)) throw new Error('a imagem não está neste computador ainda — espere a sincronia');
+      if (!fs.existsSync(ref.arquivo)) throw new Error('a imagem ainda não está neste computador. Espere a sincronia');
       return shell.openPath(ref.arquivo);
     }
     return shell.openExternal(referencias.urlSegura(ref.url));
@@ -962,8 +970,8 @@ const canais = {
   abrirArquivo({ caminho }) {
     const alvo = path.resolve(String(caminho || '').replace(/^file:\/\//, ''));
     const permitido = path.resolve(store.diretorioDados());
-    if (!alvo.startsWith(permitido + path.sep)) throw new Error('esse arquivo não é do app');
-    if (!fs.existsSync(alvo)) throw new Error('o arquivo não está mais aí — gere de novo');
+    if (alvo !== permitido && !alvo.startsWith(permitido + path.sep)) throw new Error('esse arquivo não é do app');
+    if (!fs.existsSync(alvo)) throw new Error(alvo === store.diretorioBackups() ? 'ainda não há cópia: a primeira nasce quando você mudar alguma coisa' : 'o arquivo não está mais aí. Gere de novo');
     return shell.openPath(alvo);
   },
   copiar({ texto }) {
@@ -1188,7 +1196,7 @@ function retratarPagina(pedido) {
 async function printDoSite(id, { refazer = false } = {}) {
   const item = portfolio.buscar(abrir(), id);
   const r = await retratarPagina({ id: item.id, url: item.url, refazer });
-  if (!r.pagina) throw new Error(`sem print desta vez — ${(r.falhas[0] && r.falhas[0].erro) || 'o site não abriu'}`);
+  if (!r.pagina) throw new Error(`sem print desta vez: ${(r.falhas[0] && r.falhas[0].erro) || 'o site não abriu'}`);
   return gravando((base) => projetoParaTela(acoes.usarPrintDoSite(base, id, r.pagina, { raiz: RAIZ })));
 }
 
@@ -1200,8 +1208,6 @@ function iniciarServidor() {
     paginaDe(caminho) {
       const m = caminho.match(/^\/proposta\/([^/]+)$/);
       if (m) return { corpo: pagina.html(propostas.buscar(abrir(), m[1]), { hoje: tempo.hoje(), raiz: '/' }) };
-      // O relevo da proposta, para a tela usar o MESMO desenho sem copiar a conta.
-      if (caminho === '/_app/topo.js') return { tipo: 'text/javascript; charset=utf-8', corpo: `${pagina.TOPO_NUCLEO}\nwindow.TOPO = TOPO;` };
       const ref = caminho.match(/^\/_referencia\/([A-Za-z0-9_-]+\.(png|jpg|webp))$/);
       if (ref) {
         const arquivo = path.join(store.diretorioDados(), referencias.PASTA, ref[1]);
@@ -1264,7 +1270,7 @@ async function rodarSincronia({ aoAbrir = false } = {}) {
       novidades.push(`${sim ? `${sim} ${sim === 1 ? 'peça aprovada' : 'peças aprovadas'}` : ''}${sim && nao ? ' · ' : ''}${nao ? `${nao} com alteração pedida` : ''}`);
     }
     const foraDoDrive = aprovadas.filter((a) => a.drive && a.drive.erro);
-    if (foraDoDrive.length) avisarNaJanela(`Não foi para o Drive: ${foraDoDrive.map((a) => `${a.titulo} — ${a.drive.erro}`).join('; ')}. Abra a peça e use "Mandar para o Drive".`, 'erro');
+    if (foraDoDrive.length) avisarNaJanela(`Não foi para o Drive: ${foraDoDrive.map((a) => `${a.titulo}, ${a.drive.erro}`).join('; ')}. Abra a peça e use "Mandar para o Drive".`, 'erro');
     else if (aprovadas.some((a) => a.drive && a.drive.url)) novidades.push('no Drive (a mensagem com o link está na peça)');
 
     const { respondidos, referencias: novasRefs } = await gravando((b) => acoes.sincronizarBriefings(b, { nuvem }));
@@ -1289,7 +1295,7 @@ async function rodarSincronia({ aoAbrir = false } = {}) {
       const texto = novidades.join(' · ');
       avisarNaJanela(`Chegou: ${texto}`, 'ok', projetoDoAviso);
       if (Notification.isSupported()) {
-        const n = new Notification({ title: NOME_DO_APP, body: projetoDoAviso ? `${texto} — ${projetoDoAviso.nome}` : texto, silent: false });
+        const n = new Notification({ title: NOME_DO_APP, body: projetoDoAviso ? `${texto}: ${projetoDoAviso.nome}` : texto, silent: false });
         if (projetoDoAviso && typeof n.on === 'function') n.on('click', () => abrirProjetoNaJanela(projetoDoAviso.id));
         n.show();
       }
@@ -1377,7 +1383,7 @@ const { emOutraThread } = require('../core/versoes-trabalho');
 function buscarAtualizacao() {
   if (process.platform !== 'win32' || !app.isPackaged) return;
   emOutraThread('atualizar', [path.join(__dirname, '..', '..')])
-    .then((meta) => { if (meta) avisarNaJanela(`Versão nova do app baixada (${meta.versao}) — vale quando você fechar e abrir de novo.`); })
+    .then((meta) => { if (meta) avisarNaJanela(`Versão nova do app baixada (${meta.versao}). Vale quando você fechar e abrir de novo.`); })
     .catch((erro) => console.error('[versão]', erro.message));
 }
 setInterval(buscarAtualizacao, 3 * 60 * 60 * 1000);

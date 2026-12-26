@@ -119,7 +119,13 @@ test('o que o núcleo chama de demanda chega à tela como tarefa, menos o que é
   const emTarefas = new Function(`${trecho('const emTarefas = ', ';\n')} return emTarefas;`)();
   assert.equal(emTarefas('Demanda "Pauta de demandas" apagada; 2 demandas'), 'Tarefa "Pauta de demandas" apagada; 2 tarefas');
   assert.equal(emTarefas(null), '');
-  assert.match(APP, /throw new Error\(emTarefas\(r\.erro\)\)/);
+  assert.match(APP, /throw new Error\(emFala\(r\.erro\)\)/);
+
+  const emFala = new Function(`${trecho('const emTarefas = ', ';\n')}${funcao('emFala')} return emFala;`)();
+  assert.equal(emFala('Lia — 2 demandas — atrasadas'), 'Lia: 2 tarefas, atrasadas', 'erro e resposta saem sem travessão');
+  assert.equal(emFala('valor inválido: "a — b" — escreva um número'), 'valor inválido: "a — b", escreva um número', 'e o que é da pessoa fica');
+  assert.equal(emFala('toque "t9" não encontrado — veja com: toque lista'), 'toque "t9" não encontrado', 'comando de terminal não chega à tela');
+  assert.match(emFala('a conta do Google ainda não está conectada — rode: google conectar'), /Ajustes, na aba Contas ligadas/);
   const codigo = APP.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   // O campo do Biel tem esse nome lá; os outros são canal, chave de rascunho ou tipo de pendência.
   const textos = [...codigo.matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, '')).filter((t) => /\bdemandas?\b/i.test(t) && !/^(nova-)?demanda:?:?$/.test(t));

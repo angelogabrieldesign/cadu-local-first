@@ -127,20 +127,16 @@ const TEMA = new Set([
 ]);
 const ehTema = (r) => r.partes.every((p) => TEMA.has(p));
 
-/**
- * Claros fixos DE PROPÓSITO, nos dois temas (comparação exata por parte do seletor): as pílulas das
- * redes têm as cores das redes.
- */
-const CLARO_PERMITIDO = new Set(['.rede', '.rede.instagram']);
+/** Claros fixos DE PROPÓSITO, nos dois temas (comparação exata por parte do seletor). Hoje, nenhum. */
+const CLARO_PERMITIDO = new Set([]);
 
 /**
  * Texto com cor fixa: só em superfícies que NÃO mudam com o tema (a lateral é sempre grafite; aviso e
- * figcaption têm fundo próprio escuro; as redes têm a cor da rede; a miniatura escreve sobre foto).
+ * figcaption têm fundo próprio escuro; o selo da rede tem a cor dela; a miniatura escreve sobre foto).
  * Qualquer outro `color:` tem que ser token.
  */
 const TEXTO_FIXO_PERMITIDO = new Set([
-  '.item-lateral.ativo', '.aviso', '.bloco-form > h3 i', '.projeto .ordem', '.arte-carta figcaption',
-  '.rede.instagram', '.rede i', '.miniatura span',
+  '.item-lateral.ativo', '.aviso', '.arte-carta figcaption', '.rede i', '.miniatura span',
 ]);
 
 const PROPS_SUPERFICIE = /^(background(-color|-image)?|border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-color)?|border-image(-source)?|box-shadow|text-shadow|outline(-[a-z]+)?|column-rule(-color)?|accent-color|scrollbar-color|stop-color)$/;
@@ -231,7 +227,7 @@ test('11.2 AC 12: o nome sobre a foto do portfólio tem o degradê escuro por ba
 });
 
 const MUTACOES = [
-  ['#fff novo num cartão', (c) => c.replace('.cartao-contrato { background: var(--superficie);', '.cartao-contrato { background: #fff;')],
+  ['#fff novo num cartão', (c) => c.replace('.nada { padding: 48px 20px; text-align: center; color: var(--cinza); background: var(--superficie);', '.nada { padding: 48px 20px; text-align: center; color: var(--cinza); background: #fff;')],
   ['body.escuro avulso', (c) => `${c}\nbody.escuro .cartao { background: #1c1d20; }\n`],
   ['#fafafa dentro de @media', (c) => `${c}\n@media (max-width: 900px) { .tabela-clientes th { background: #fafafa; } }\n`],
   ['var(--x, #fff)', (c) => c.replace('.caixa { background: var(--superficie);', '.caixa { background: var(--sem-token, #fff);')],
