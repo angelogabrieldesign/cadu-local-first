@@ -1,4 +1,4 @@
-# App de Design local-first
+# Cadu, o app de design local-first
 
 Propostas, clientes, briefings e projetos de quem trabalha com design, num app que roda **só no
 seu computador**. Você monta a proposta, o cliente escolhe e aceita por um link, responde o
@@ -34,7 +34,7 @@ navegador. O menu do app leva até ele.
 | Pôr propostas, briefings e aprovações no ar | uma conta na Cloudflare |
 | Pastas do cliente e transcrição de reunião | o seu cliente OAuth do Google |
 | Mesma base em dois computadores | o seu Worker, com D1 e R2 |
-| Gerador de artes (AngeloIA) | um programa à parte, que não faz parte deste repositório |
+| Mandar os posts para o gerador de artes e receber a arte pronta | o [Biel](https://github.com/angelogabrieldesign/biel-gerador-de-artes), um app à parte, e o Google Drive |
 
 Como configurar cada um está no [GUIA-DA-IA.md](GUIA-DA-IA.md). Sem nenhum deles, o resto do
 app funciona no computador.
@@ -87,6 +87,8 @@ enquanto ele é gravado.
 npm run empacotar            # macOS
 npm run empacotar:windows    # gera o zip do Windows, num Mac
 ```
+
+No Mac, o aplicativo instalado se chama **App de Design**, o nome antigo do Cadu: procure por ele no Launchpad.
 
 O pacote leva a sua `marca.local.json` e, no Mac, as imagens de `site/`, inclusive artes de clientes. Não
 distribua o seu.

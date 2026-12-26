@@ -28,7 +28,7 @@ test('8.1 AC4: criar site — nome e https; sem print ou com um só; guarda a ur
   for (const url of ['http://feiraexemplo.example', 'javascript:alert(1)', '', 'feiraexemplo.example']) {
     assert.throws(() => portfolio.criar(base, { nome: `X ${url}`, tipo: 'site', url }), /https:\/\//, url);
   }
-  assert.throws(() => portfolio.criar(base, { nome: 'Dois', tipo: 'site', url: 'https://a.com', imagens: ['a.png', 'b.png'] }), /uma imagem só/);
+  assert.throws(() => portfolio.criar(base, { nome: 'Dois', tipo: 'site', url: 'https://a.example', imagens: ['a.png', 'b.png'] }), /uma imagem só/);
   // os outros tipos continuam sem url
   assert.equal('url' in portfolio.criar(base, { nome: 'Café', tipo: 'imagem', imagens: ['x.jpg'] }), false);
 });
@@ -42,7 +42,7 @@ test('8.1 AC4: trocarPrint só no site, liga a imagem e marca o site para public
   portfolio.criar(base, { nome: 'Café', tipo: 'imagem', imagens: ['x.jpg'] });
   assert.throws(() => portfolio.trocarPrint(base, 'cafe', 'y.png'), /não é um site/);
   assert.equal(portfolio.doEndereco(base, 'https://feiraexemplo.example/').id, 'feira');
-  assert.equal(portfolio.doEndereco(base, 'https://outro.com'), null);
+  assert.equal(portfolio.doEndereco(base, 'https://outro.example'), null);
 });
 
 // ── a proposta ──────────────────────────────────────────────────────────────
@@ -102,8 +102,8 @@ function baseDoStudio() {
     vitrine: [
       { id: 'feira-exemplo', nome: 'Feira Exemplo', url: 'https://feiraexemplo.example/', imagemManual: null },
       { id: 'dr-exemplo', nome: 'Dr. Exemplo Site', url: 'https://dr-exemplo.example/', imagemManual: 'vitrine-dr-exemplo-manual.jpg' },
-      { id: 'sem-print', nome: 'Sem Print', url: 'https://semprint.com.br/', imagemManual: null },
-      { id: 'ruim', nome: 'Ruim', url: 'http://inseguro.com.br/' },
+      { id: 'sem-print', nome: 'Sem Print', url: 'https://semprint.example/', imagemManual: null },
+      { id: 'ruim', nome: 'Ruim', url: 'http://inseguro.example/' },
     ],
   };
 }
@@ -210,7 +210,7 @@ test('8.1 AC4: CLI — portfolio site cria e tira o print; --refazer tira de nov
   };
   try {
     fs.writeFileSync(png, PNG);
-    assert.match(erroDe(['portfolio', 'site', '--nome', 'X', '--url', 'http://x.com']), /https:\/\//);
+    assert.match(erroDe(['portfolio', 'site', '--nome', 'X', '--url', 'http://x.example']), /https:\/\//);
     assert.equal(fs.existsSync(path.join(dados, 'retratos')), false, 'nada de print para endereço recusado');
 
     const saida = cli(['portfolio', 'site', '--nome', 'Feira Exemplo', '--url', 'https://feiraexemplo.example']);
@@ -226,7 +226,7 @@ test('8.1 AC4: CLI — portfolio site cria e tira o print; --refazer tira de nov
     assert.match(erroDe(['portfolio', 'site', '--id', 'marca-a', '--refazer']), /não é um site/);
 
     // print que falha: o item fica, sem imagem, e a CLI diz como tentar de novo
-    const falhou = erroDe(['portfolio', 'site', '--nome', 'Fora do Ar', '--url', 'https://fora.com.br'], { DESIGN_PRINT_DE_TESTE: 'falha' });
+    const falhou = erroDe(['portfolio', 'site', '--nome', 'Fora do Ar', '--url', 'https://fora.example'], { DESIGN_PRINT_DE_TESTE: 'falha' });
     assert.match(falhou, /sem print desta vez[\s\S]*portfolio site --id fora-do-ar --refazer/);
     assert.deepEqual(base().portfolio.find((x) => x.id === 'fora-do-ar').imagens, []);
   } finally {
@@ -343,10 +343,10 @@ test('QA 8.1 L-2: a migração grava mesmo quando nada mais da abertura mudou (o
 
 test('QA 8.1 L-2: aspas no endereço (dado antigo que passou por fora de urlDeSite) não saem do href', () => {
   const p = propostaComSite();
-  p.portfolio[0].url = 'https://x.com/"><img src=x onerror=alert(1)>';
+  p.portfolio[0].url = 'https://x.example/"><img src=x onerror=alert(1)>';
   const html = pagina.html(p, { hoje: '2026-09-16', marca: MARCA });
   assert.doesNotMatch(html, /"><img src=x/);
-  assert.match(html, /href="https:\/\/x\.com\/&quot;&gt;&lt;img src=x onerror=alert\(1\)&gt;"/);
+  assert.match(html, /href="https:\/\/x\.example\/&quot;&gt;&lt;img src=x onerror=alert\(1\)&gt;"/);
 });
 
 test('L-3 (decisão dele, 27/09/2026): o site migrado entra desativado — fora da proposta nova até ele ligar; o criado à mão entra ativo', () => {
@@ -359,7 +359,7 @@ test('L-3 (decisão dele, 27/09/2026): o site migrado entra desativado — fora 
   portfolio.reativar(base, 'feira-exemplo');
   assert.deepEqual(portfolio.paraProposta(base).map((x) => x.id), ['dr-exemplo', 'feira-exemplo'], 'ligado, entra');
   // à mão (CLI ou tela) continua como os outros
-  assert.equal(acoes.novoSiteNoPortfolio(base, { nome: 'Novo', url: 'https://novo.com.br' }).ativo, true);
+  assert.equal(acoes.novoSiteNoPortfolio(base, { nome: 'Novo', url: 'https://novo.example' }).ativo, true);
 });
 
 test('L-3 + M-1: o item que já existia não muda de estado quando ganha o print', () => {

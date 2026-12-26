@@ -324,7 +324,8 @@ const ROTEIRO = `(async () => {
   const selectQuem = [...gaveta().querySelectorAll('select')].find((x) => [...x.options].some((op) => op.textContent.includes('João Parceiro')));
   selectQuem.value = [...selectQuem.options].find((op) => op.textContent.includes('João Parceiro')).value;
   botao(gaveta(), 'Salvar responsável').click();
-  await esperar(825);
+  // com o Mac ocupado, 825 ms não bastavam: espera o resultado, com teto
+  for (let fim = Date.now() + 8000; Date.now() < fim && !texto('.coluna[data-etapa="fazendo"]').includes('João Parceiro'); ) await esperar(250);
   conferir('a demanda mostra quem faz', texto('.coluna[data-etapa="fazendo"]'), (t) => t.includes('João Parceiro'));
 
   document.querySelector('.coluna[data-etapa="fazendo"] .ficha-cliente').click();
@@ -447,6 +448,104 @@ const ROTEIRO = `(async () => {
   conferir('a gaveta do site pede nome e endereço', texto('#gaveta'), (t) => t.includes('Nome') && t.includes('Endereço') && t.includes('Pôr no portfólio'));
   document.querySelector('.fundo-gaveta').click();
   await esperar(250);
+
+  // ── Calendário: do vazio ao post postado, sem sair da tela
+  const noCalendario = async () => { document.querySelector('nav [data-tela="calendario"]').click(); await esperar(500); };
+  const post = (t) => [...document.querySelectorAll('.post-calendario')].find((x) => x.textContent.includes(t));
+  await noCalendario();
+  conferir('sem cadastro "é você", o calendário orienta, sem comando', texto('.nada'), (t) => t.includes('quem é você') && t.includes('Sou eu') && !/projeto editar|cliente novo/.test(document.body.textContent));
+  botao(document.querySelector('.nada'), 'Fazer o meu cadastro').click();
+  await esperar(200);
+  conferir('o cadastro já vem com o nome da marca', gaveta().querySelector('input').value, 'Alex');
+  botao(gaveta(), 'Cadastrar').click();
+  await esperar(800);
+  conferir('volta ao calendário, agora com o botão', texto('.nada'), (t) => t.includes('Criar meu Instagram'));
+  botao(document.querySelector('.nada'), 'Criar meu Instagram').click();
+  await ate('.coluna[data-etapa="a-fazer"]');
+  await noCalendario();
+  conferir('projeto sem post leva ao projeto', texto('.nada'), (t) => t.includes('Abrir o projeto'));
+  botao(document.querySelector('.nada'), 'Abrir o projeto').click();
+  await ate('.coluna[data-etapa="a-fazer"]');
+  botao(document.querySelector('.acoes-cabeca'), 'Nova demanda').click();
+  await esperar(400);
+  gaveta().querySelector('input[type="text"]').value = 'O rótulo no papel de pão';
+  gaveta().querySelector('input[type="date"]').value = '2026-09-17';
+  botao(gaveta(), 'Cadastrar').click();
+  await esperar(800);
+  await noCalendario();
+  conferir('o post está em hoje', texto('.dia-calendario.hoje'), (t) => t.includes('O rótulo no papel de pão') && t.includes('Falta legenda'));
+
+  const soltar = async (el, onde) => {
+    const dataTransfer = new DataTransfer();
+    el.dispatchEvent(new DragEvent('dragstart', { dataTransfer, bubbles: true }));
+    onde.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+    await esperar(600);
+  };
+  await soltar(post('papel de pão'), document.querySelector('.sem-data'));
+  conferir('arrastar para "Sem data" tira o dia', texto('.sem-data'), (t) => t.includes('papel de pão'));
+  await soltar(post('papel de pão'), document.querySelectorAll('.dia-calendario')[0]);
+  conferir('arrastar para segunda, que já passou, marca o atraso', texto('.atrasados'), (t) => t.includes('1 post passou do dia') && t.includes('papel de pão'));
+
+  post('papel de pão').click();
+  await ate('.rede-do-post textarea');
+  const dia = gaveta().querySelector('input[type="date"]');
+  dia.value = '2026-09-18';
+  dia.dispatchEvent(new Event('change'));
+  await esperar(1200);
+  conferir('trocar o dia na gaveta muda a semana atrás dela', document.querySelectorAll('.dia-calendario')[4].textContent, (t) => t.includes('papel de pão'));
+  conferir('e a gaveta continua aberta', gaveta().hidden, false);
+  const legenda = gaveta().querySelector('.rede-do-post textarea');
+  legenda.value = 'O rótulo começou num papel de pão.';
+  legenda.dispatchEvent(new Event('input'));
+  botao(gaveta(), 'Marcar como postado').click();
+  await esperar(700);
+  conferir('marcar como postado não apaga a legenda digitada', gaveta().querySelector('.rede-do-post textarea').value, 'O rótulo começou num papel de pão.');
+  conferir('a gaveta diz que foi postado', texto('.rede-do-post h3'), (t) => t.includes('Postado em'));
+  botao(gaveta(), 'Salvar legenda').click();
+  await esperar(700);
+  conferir('na semana, postado e sem falta', post('papel de pão').textContent, (t) => t.includes('Postado') && !t.includes('Falta'));
+  botao(gaveta(), 'Abrir a tarefa do post').click();
+  await esperar(600);
+  conferir('a ficha inteira, com o Voltar', texto('#gaveta'), (t) => t.includes('Versões e aprovação') && Boolean(gaveta().querySelector('[title="Voltar"]')));
+  const daFicha = await (async () => { await ate('#gaveta .postar textarea'); return gaveta().querySelector('.postar textarea'); })();
+  daFicha.value = 'Mudou na ficha.';
+  daFicha.dispatchEvent(new Event('input'));
+  botao(gaveta().querySelector('.postar'), 'Salvar legenda').click();
+  await esperar(700);
+  gaveta().querySelector('[title="Voltar"]').click();
+  await esperar(500);
+  conferir('ao voltar, a gaveta do post mostra o que mudou na ficha', gaveta().querySelector('.rede-do-post textarea').value, 'Mudou na ficha.');
+
+  // ── O aviso nunca fica em cima de um botão da ficha aberta
+  const cobertos = () => {
+    const a = [...document.querySelectorAll('.aviso')].map((x) => x.getBoundingClientRect());
+    return [...gaveta().querySelectorAll('button, input, textarea, select')].filter((x) => {
+      const b = x.getBoundingClientRect();
+      return b.width && a.some((r) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
+    }).map((x) => x.textContent || x.title || x.tagName).join(', ');
+  };
+  const comAviso = async (nome) => {
+    document.querySelectorAll('.aviso').forEach((x) => x.remove());
+    aviso('Não consegui falar com o Google Drive agora. Confira a internet e tente de novo daqui a pouco.', 'erro');
+    avisoComAcao('No Drive. Mensagem copiada, com o link.', 'Mandar pelo WhatsApp', () => {});
+    await esperar(60);
+    conferir('o aviso não cobre nada: ' + nome, cobertos(), '');
+    const caixa = document.getElementById('avisos').getBoundingClientRect();
+    conferir('o aviso cabe na janela: ' + nome, caixa.left >= 0 && caixa.top >= 0 && caixa.right <= innerWidth && caixa.bottom <= innerHeight, true);
+    document.querySelectorAll('.aviso').forEach((x) => x.remove());
+  };
+  for (const [w, alt] of [[1320, 860], [1040, 680]]) {
+    window.resizeTo(w, alt);
+    await esperar(400);
+    fecharGaveta();
+    post('papel de pão').click();
+    await ate('.rede-do-post textarea');
+    await comAviso('ficha normal em ' + innerWidth);
+    abrirGaveta({ rotulo: 'Teste', titulo: 'Ficha larga', larga: true, miolo: [h('textarea', { rows: 40, style: { width: '100%' } })], pe: [h('button', { class: 'botao' }, 'Salvar')] });
+    await comAviso('ficha larga em ' + innerWidth);
+  }
+  conferir('a janela encolheu para a medida', innerWidth <= 1040, true);
+  fecharGaveta();
 
   return falhas.length ? 'FALHAS\\n' + falhas.join('\\n') : 'TUDO OK';
 })().catch((erro) => 'EXPLODIU depois de "' + window.__ultimo + '": ' + erro.message)`;

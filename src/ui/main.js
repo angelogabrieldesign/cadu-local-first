@@ -61,9 +61,9 @@ const previa = require('../core/previa');
 const nuvemModulo = require('../core/nuvem');
 const { MARCA, EU } = require('../core/marca');
 
-const NOME_DO_APP = 'App de Design';
+const NOME_DO_APP = 'Cadu';
 const retratos = require('../core/retratos');
-const angeloia = require('../core/angeloia');
+const biel = require('../core/biel');
 const { umaPorVez } = require('../core/uma-por-vez');
 // só a chave "Atualizar sozinho"; o atualizar em si roda na thread (versoes-trabalho.js)
 const versoes = require('../core/versoes');
@@ -215,22 +215,24 @@ async function cicloEntreComputadores() {
 }
 setInterval(() => void cicloEntreComputadores(), 60 * 1000);
 /**
+ * `config.angeloia` é o nome antigo do Biel, mantido na base de propósito (o porquê está em core/biel.js).
+ *
  * A rodada só grava a base quando criou a pasta de um espaço (o link fica guardado); essa
  * gravação chama outra rodada, que já não tem o que fazer — e para aí.
  */
-let relogioAngeloIA = null;
-let ultimoErroAngeloIA = '';
-let ultimaAngeloIA = null;
-function agendarAngeloIA() {
-  clearTimeout(relogioAngeloIA);
-  relogioAngeloIA = setTimeout(() => void publicarNoAngeloIA(), 4000);
+let relogioDoBiel = null;
+let ultimoErroDoBiel = '';
+let ultimaDoBiel = null;
+function agendarBiel() {
+  clearTimeout(relogioDoBiel);
+  relogioDoBiel = setTimeout(() => void publicarNoBiel(), 4000);
 }
-const publicarNoAngeloIA = umaPorVez(async () => {
+const publicarNoBiel = umaPorVez(async () => {
   try {
     const base = abrir();
-    if (!angeloia.desejados(base).size && !(base.config && base.config.angeloia)) return null;
+    if (!biel.desejados(base).size && !(base.config && base.config.angeloia)) return null;
     const antes = JSON.stringify((base.config && base.config.angeloia && base.config.angeloia.pastas) || {});
-    const r = await angeloia.publicar(base, { diretorioDados: store.diretorioDados() });
+    const r = await biel.publicar(base, { diretorioDados: store.diretorioDados() });
     const pastas = (base.config && base.config.angeloia && base.config.angeloia.pastas) || {};
     if (JSON.stringify(pastas) !== antes) {
       await gravando((b) => {
@@ -238,21 +240,21 @@ const publicarNoAngeloIA = umaPorVez(async () => {
         b.config.angeloia = { ...(b.config.angeloia || {}), pastas: { ...((b.config.angeloia || {}).pastas || {}), ...pastas } };
       });
     }
-    ultimaAngeloIA = { ...r, em: tempo.agora() };
+    ultimaDoBiel = { ...r, em: tempo.agora() };
     // Erro aparece uma vez, não a cada gravação.
     const erro = r.erros.join('; ');
-    if (erro && erro !== ultimoErroAngeloIA) avisarNaJanela(`AngeloIA: não consegui publicar as peças — ${erro}`, 'erro');
-    ultimoErroAngeloIA = erro;
+    if (erro && erro !== ultimoErroDoBiel) avisarNaJanela(`Biel: não consegui publicar as tarefas. ${erro}`, 'erro');
+    ultimoErroDoBiel = erro;
     return r;
   } catch (erro) {
-    console.error('[angeloia]', erro.message);
+    console.error('[biel]', erro.message);
     return null;
   }
 });
 
 aoGravarBase = () => {
   agendarEntreComputadores();
-  agendarAngeloIA();
+  agendarBiel();
 };
 
 const urlImagem = (rel) => (rel ? `${enderecoLocal}/${rel}` : null);
@@ -806,10 +808,10 @@ const canais = {
   calendarioJuntar: ({ pastaId, demandaId }) => gravando((base) => calendarioArtes.juntar(base, pastaId, demandaId || null).peca.id),
   calendarioDispensar: ({ pastaId }) => gravando((base) => calendarioArtes.dispensar(base, pastaId)),
   calendarioCriarPosts: () => gravando((base) => calendarioArtes.criarPasta(base, { diretorioDados: store.diretorioDados() }).then((cfg) => calendarioArtes.instrucaoDoEspaco(cfg))),
-  angeloiaEspaco: ({ clienteId, marcaId, slug }) => gravando((base) => angeloia.definirEspaco(base, clienteId, marcaId || null, slug || null)),
-  angeloiaEstado: () => ({ espacos: angeloia.espacos(abrir()), ultima: ultimaAngeloIA, nomes: angeloia.ESPACOS }),
-  angeloiaPublicar: async () => {
-    const r = await publicarNoAngeloIA();
+  bielEspaco: ({ clienteId, marcaId, slug }) => gravando((base) => biel.definirEspaco(base, clienteId, marcaId || null, slug || null)),
+  bielEstado: () => ({ espacos: biel.espacos(abrir()), ultima: ultimaDoBiel, nomes: biel.ESPACOS }),
+  bielPublicar: async () => {
+    const r = await publicarNoBiel();
     if (r && r.pulado) throw new Error(r.pulado);
     return r;
   },
@@ -1276,9 +1278,9 @@ async function rodarSincronia({ aoAbrir = false } = {}) {
       try {
         const leitura = await calendarioArtes.ler(abrir(), { diretorioDados: store.diretorioDados() });
         const r = await gravando((b) => calendarioArtes.receber(b, leitura));
-        if (r.novas.length) novidades.push(`${r.novas.length} ${r.novas.length === 1 ? 'arte nova' : 'artes novas'} do AngeloIA no Calendário`);
+        if (r.novas.length) novidades.push(`${r.novas.length} ${r.novas.length === 1 ? 'arte nova' : 'artes novas'} do Biel no Calendário`);
       } catch (erro) {
-        console.error('[calendario] artes do AngeloIA:', erro.message);
+        console.error('[calendario] artes do Biel:', erro.message);
       }
     }
 
@@ -1303,7 +1305,7 @@ function ligarSincroniaAutomatica() {
   clearInterval(relogioDaSincronia);
   // Um respiro antes da primeira: a janela abre primeiro, o wrangler depois.
   setTimeout(() => rodarSincronia({ aoAbrir: true }), 4000);
-  agendarAngeloIA();
+  agendarBiel();
   relogioDaSincronia = setInterval(() => rodarSincronia(), CADA);
 }
 
@@ -1357,7 +1359,11 @@ function criarJanela() {
   }
 }
 
+// O nome novo mudaria a pasta da janela, onde ficam o tema e os rascunhos de quem já usa. Ela continua a que o
+// Electron tira do `productName`, e por isso ele segue "App de Design" no package.json.
+const PASTA_DA_JANELA = app.getPath('userData');
 app.setName(NOME_DO_APP);
+app.setPath('userData', PASTA_DA_JANELA);
 
 const PEDIDO_DE_RETRATO = process.env.DESIGN_RETRATO_PEDIDO;
 if (PEDIDO_DE_RETRATO) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'design-retrato-')));

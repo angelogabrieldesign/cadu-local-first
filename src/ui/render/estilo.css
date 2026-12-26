@@ -393,6 +393,16 @@ textarea { width: 100%; resize: vertical; min-height: 70px; line-height: 1.45; }
 .aviso.erro { border-color: var(--perigo); }
 .aviso.com-acao { display: flex; align-items: center; gap: 14px; }
 .aviso.com-acao .botao { flex: none; }
+/* Com uma ficha aberta o aviso sai de cima dela: vai para o espaço que sobra ao lado. */
+body:has(.gaveta:not([hidden])) .avisos { left: calc((100vw - 560px) / 2); max-width: calc(100vw - 592px); }
+/* Sem espaço ao lado, fica no alto da ficha, sobre o título e antes do Voltar e do Fechar. O título cresce
+   com ele (`--avisos` é a altura, medida no app.js), para um aviso comprido não descer até os campos. */
+body:has(.gaveta.larga:not([hidden])) .avisos { left: auto; right: 128px; top: 10px; bottom: auto; transform: none; align-items: flex-end; max-width: min(820px, calc(94vw - 152px)); }
+.gaveta.larga .topo-gaveta { min-height: calc(var(--avisos, 0px) + 18px); }
+@media (max-width: 920px) {
+  body:has(.gaveta:not([hidden])) .avisos { left: auto; right: 128px; top: 10px; bottom: auto; transform: none; align-items: flex-end; max-width: min(408px, calc(94vw - 152px)); }
+  .gaveta .topo-gaveta { min-height: calc(var(--avisos, 0px) + 18px); }
+}
 .aviso.saindo { opacity: 0; transition: opacity .3s; }
 
 .carregando-tela { display: grid; place-content: center; min-height: 50vh; }
@@ -534,7 +544,29 @@ body.escuro input[type="date"], body.escuro input[type="month"], body.escuro inp
 .busca-item small { font-size: 14px; color: var(--cinza); white-space: nowrap; }
 .busca-item.sel, .busca-item:hover { background: var(--superficie-2); }
 
-.calendario-semana .coluna { flex: 0 0 180px; }
-.dia-calendario.hoje { outline: 2px solid var(--verde); outline-offset: -2px; }
-.post-calendario small { display: block; margin-top: 4px; color: var(--cinza); }
-.etiquetas-post { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.semana-de-posts { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-bottom: 20px; background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; overflow: hidden; }
+.dia-calendario { min-width: 0; min-height: 230px; padding: 8px; }
+.dia-calendario + .dia-calendario { border-left: 1px solid var(--linha); }
+.dia-calendario h2 { margin: 2px 4px 6px; font-size: 14px; font-weight: 400; color: var(--cinza); }
+.dia-calendario.hoje { background: var(--superficie-2); box-shadow: inset 0 3px 0 var(--verde); }
+.dia-calendario.hoje h2 { font-weight: 600; color: var(--tinta); }
+.sem-data { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; min-height: 58px; padding: 8px; background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; }
+.sem-data > .sub { grid-column: 1 / -1; align-self: center; margin: 0 6px; }
+.dia-calendario.alvo, .sem-data.alvo { outline: 2px dashed var(--verde); outline-offset: -3px; }
+.post-calendario { display: flex; align-items: flex-start; gap: 7px; width: 100%; min-height: 40px; padding: 6px 4px; border: 0; border-radius: 8px; background: none; text-align: left; line-height: 1.35; cursor: grab; }
+.post-calendario:hover { background: var(--realce-2); }
+.post-calendario:active { cursor: grabbing; }
+.post-calendario > span:last-child { min-width: 0; overflow-wrap: break-word; }
+.post-calendario > .situacao { padding-top: 4px; }
+.post-calendario strong, .post-calendario small { display: block; }
+.post-calendario small { color: var(--cinza); }
+.atrasados .corta { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.botao-com-conta b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.botao-com-conta b:empty { display: none; }
+
+.artes-do-post { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 10px 14px; background: var(--superficie-2); border-radius: 8px; }
+.rede-do-post { padding: 14px 0 16px; border-top: 1px solid var(--linha); }
+.rede-do-post h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; font-size: 15px; }
+.rede-do-post h3 .situacao { font-size: 14px; font-weight: 400; }
+.rede-do-post .sub, .rede-do-post .dica { margin: 6px 0 0; }
+.rede-do-post .botoes { margin-top: 10px; }

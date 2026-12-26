@@ -4,10 +4,12 @@ const tempo = require('./tempo');
 const drive = require('./drive');
 const google = require('./google');
 const calendario = require('./calendario');
+const { PREFIXO } = require('./biel');
 
 const PASTA_DO_POST = /^(\d{4}-\d{2}-\d{2}) (.+)$/;
 const ARTE = /\.(jpe?g|png|webp|mp4|mov)$/i;
-const ID_DO_DESIGN = /^design-([A-Za-z0-9]+)-([A-Za-z0-9]+)$/;
+/** O Biel aberto grava o nome antigo, que o Cadu já publicado também lê. */
+const CONTRATOS_DA_ARTE = ['biel-origem', 'angeloia-origem'];
 const PASTA_POSTS = 'Posts';
 const AREA_CRIATIVOS = '2. Criativos';
 
@@ -48,7 +50,7 @@ async function criarPasta(base, { diretorioDados, buscar } = {}) {
 }
 
 const instrucaoDoEspaco = (cfg) => (cfg && cfg.pastaDoEspaco
-  ? `No AngeloIA, em Editar espaços → seu espaço → Drive, cole este link (é a pasta "2. Criativos" da sua marca; a "Posts" já está dentro dela): ${cfg.pastaDoEspaco.url}`
+  ? `No Biel, abra Editar espaços, escolha o seu espaço e cole este link em "Link da pasta do Drive". É a pasta "2. Criativos", e a "Posts" já está dentro dela: ${cfg.pastaDoEspaco.url}`
   : null);
 
 async function baixarJson(diretorioDados, id, buscar = fetch) {
@@ -80,9 +82,9 @@ async function ler(base, { diretorioDados, buscar } = {}) {
 
 function casar(projeto, pasta, data, titulo) {
   const o = pasta.origem;
-  if (o && o.contrato === 'angeloia-origem' && Number(o.versao) === 1 && o.demanda && o.demanda.id) {
-    const m = ID_DO_DESIGN.exec(String(o.demanda.id));
-    const d = m && m[1] === projeto.id ? projeto.demandas.find((x) => x.id === m[2]) : null;
+  if (o && CONTRATOS_DA_ARTE.includes(o.contrato) && Number(o.versao) === 1 && o.demanda && o.demanda.id) {
+    // Compara o id inteiro: o projeto do Instagram tem hífen no id (pj-instagram-…).
+    const d = projeto.demandas.find((x) => String(o.demanda.id) === `${PREFIXO}${projeto.id}-${x.id}`);
     if (d) return { demandaId: d.id, via: 'origem' };
   }
   if (o && Number(o.versao) === 1 && o.demanda === null) return { demandaId: null, via: null };
@@ -143,7 +145,7 @@ function juntar(base, pastaId, demandaId = null, { em = tempo.agora() } = {}) {
   const peca = projeto.demandas.find((d) => d.id === alvo);
   if (!peca) throw new Error(`a peça "${alvo}" não está no projeto Instagram (${projeto.id})`);
   peca.artes = { pastaId: s.pastaId, link: s.link, arquivos: s.arquivos, em };
-  peca.historico.push({ texto: `a arte chegou do AngeloIA (${s.arquivos.length} ${s.arquivos.length === 1 ? 'arquivo' : 'arquivos'})`, em });
+  peca.historico.push({ texto: `a arte chegou do Biel (${s.arquivos.length} ${s.arquivos.length === 1 ? 'arquivo' : 'arquivos'})`, em });
   delete cal.sugestoes[pastaId];
   return { peca, sugestao: s };
 }

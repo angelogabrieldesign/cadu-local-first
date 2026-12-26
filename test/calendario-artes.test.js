@@ -6,6 +6,7 @@ const artes = require('../src/core/calendario-artes');
 const projetos = require('../src/core/projetos');
 const clientes = require('../src/core/clientes');
 const pessoal = require('../src/core/pessoal');
+const biel = require('../src/core/biel');
 
 function cenario() {
   const base = {};
@@ -43,6 +44,29 @@ test('sem origem.json (ou versão que não conhece), casa por data + título; se
   assert.deepStrictEqual([por.P4.demandaId, por.P4.via], [null, null], 'peça feita à mão: ele escolhe');
 });
 
+test('lê a arte que o Biel grava, com o contrato dele ("angeloia-origem") e com o nome novo ("biel-origem")', () => {
+  const doBiel = require('./fixtures/origem-do-biel.json');
+  for (const contrato of [doBiel.contrato, 'biel-origem']) {
+    const base = {};
+    const eu = clientes.criar(base, { nome: 'Alex Nunes', em: '2026-08-01', pessoal: true });
+    // o projeto que o botão "Criar meu Instagram" cria: o id dele tem hífen
+    const { projeto } = pessoal.projetoFixo(base, 'instagram', { criar: true, em: '2026-08-01T09:00' });
+    projetos.adicionar(base, projeto.id, { titulo: 'Outro post' });
+    const d = projetos.adicionar(base, projeto.id, { titulo: 'O título mudou depois', prazo: '2026-08-20', formatos: ['carrossel'] });
+    assert.match(projeto.id, /^pj-instagram-/);
+    biel.definirEspaco(base, eu.id, null, 'estudio');
+    const { id } = biel.montar(base, projeto, d);
+    artes.receber(base, { pastas: [{
+      id: 'P1',
+      name: `${doBiel.data} ${doBiel.titulo}`,
+      arquivos: doBiel.cards.map((c, i) => ({ id: `f${i}`, name: c.arquivo })).reverse(),
+      origem: { ...doBiel, contrato, demanda: { ...doBiel.demanda, id } },
+    }] });
+    const [s] = artes.sugestoes(base);
+    assert.deepStrictEqual([s.demandaId, s.via, s.arquivos.map((x) => x.nome)], [d.id, 'origem', ['01 - Card 1.png', '02 - Card 2.png']], contrato);
+  }
+});
+
 test('juntar põe as artes na peça e tira a sugestão; dispensada não volta; ler de novo não duplica', () => {
   const { base, ig, a } = cenario();
   const leitura = { pastas: [{ id: 'P1', name: '2026-10-28 x', arquivos, origem: origem(`design-${ig.id}-${a.id}`) }, { id: 'P9', name: '2026-11-01 y', arquivos: [{ id: 'h', name: 'y.png' }], origem: null }] };
@@ -68,7 +92,7 @@ test('a pasta: o link vira id; sem pasta, buscar diz como ligar', async () => {
   const { base } = cenario();
   artes.definirPasta(base, 'https://drive.google.com/drive/folders/1AbC_dEf-123?usp=sharing');
   assert.strictEqual(base.config.calendario.postsPasta.id, '1AbC_dEf-123');
-  assert.throws(() => artes.definirPasta(base, 'https://exemplo.com'), /link de pasta/);
+  assert.throws(() => artes.definirPasta(base, 'https://exemplo.example'), /link de pasta/);
   await assert.rejects(artes.ler({}, { diretorioDados: '/nao/existe' }), /calendario posts-pasta/);
 });
 
@@ -94,7 +118,7 @@ test('a "Posts" nasce dentro de "2. Criativos" da marca, e a instrução leva o 
     const cfg = await artes.criarPasta(base, { diretorioDados: dir });
     assert.deepStrictEqual(criadas, [['Posts', 'CRI']], 'ao lado do Conteúdo Feed, sem árvore nova');
     assert.strictEqual(cfg.postsPasta.id, 'POSTS');
-    assert.match(artes.instrucaoDoEspaco(cfg), /Editar espaços → seu espaço → Drive.*folders\/CRI/);
+    assert.match(artes.instrucaoDoEspaco(cfg), /Editar espaços.*Link da pasta do Drive.*folders\/CRI/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

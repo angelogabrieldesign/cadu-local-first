@@ -38,16 +38,35 @@ test('a ficha da peça do Instagram ganha "Postar": legenda por rede, copiar e m
   assert.match(TELA, /p\.papel === 'instagram' \? secaoPostar\(/);
 });
 
-test('14.3: a faixa "Artes do AngeloIA" — buscar, juntar, escolher a peça, dispensar, e criar a "Posts"', () => {
+test('o post abre a gaveta rápida, com dia (o arrastar de quem usa teclado), e dela se chega à ficha inteira', () => {
+  assert.match(corpoDe('async function telaCalendario('), /onclick: \(\) => abrirPost\(/);
+  const gaveta = corpoDe('async function abrirPost(');
+  assert.match(gaveta, /secaoPostar\(projetoId, dem, \{ comDia: true \}\)/);
+  assert.match(gaveta, /abrirDemanda\(projetoId, demandaId\)/);
+  assert.match(gaveta, /aoVoltar: postar\.redesenhar/, 'o que mudou na ficha de cima aparece ao voltar');
+  const postar = corpoDe('function secaoPostar(');
+  assert.match(postar, /chamar\('calendarioMover', \{ id: dem\.id, dia: v \|\| null \}/);
+  assert.match(postar, /chamar\('calendarioHora'/);
+});
+
+test('sem o projeto do Instagram, a tela oferece o botão ou o cadastro, nunca um comando', () => {
+  const corpo = corpoDe('const semProjetoInstagram = ');
+  assert.match(corpo, /botaoCriarInstagram\(d/);
+  assert.match(corpo, /novoCliente\(\{ eu: true \}\)/);
+  assert.match(corpoDe('async function telaCalendario('), /if \(d\.instagram\.existe\) throw erro;\n\s+return .*semProjetoInstagram\(d\)/);
+  assert.match(corpoDe('function novoCliente('), /pessoal: eu/);
+});
+
+test('14.3: a gaveta "Artes prontas", do Biel: buscar, juntar, escolher a peça, dispensar, e criar a "Posts"', () => {
   for (const canal of ['calendarioArtes', 'calendarioBuscarArtes', 'calendarioJuntar', 'calendarioDispensar', 'calendarioCriarPosts']) {
     assert.match(ler('src/ui/preload.js'), new RegExp(`'${canal}'`), canal);
   }
-  const corpo = corpoDe('function faixaDasArtes(');
+  const corpo = corpoDe('function artesProntas(');
   assert.match(corpo, /chamar\('calendarioJuntar', \{ pastaId/);
   assert.match(corpo, /chamar\('calendarioDispensar'/);
   assert.match(corpo, /chamar\('calendarioBuscarArtes'/);
   assert.match(corpo, /chamar\('calendarioCriarPosts'/);
-  assert.match(corpoDe('async function telaCalendario('), /faixaDasArtes\(/);
+  assert.match(corpoDe('async function telaCalendario('), /artesProntas\(/);
 });
 
 test('14.3: a sincronia de 10 em 10 minutos também busca as artes', () => {

@@ -125,6 +125,6 @@ test('número de WhatsApp: +55 colado duas vezes é corrigido; incompleto não v
   assert.strictEqual(followup.numeroWhatsApp('+55 (11) 9000-0000'), '551190000000', 'fixo/antigo com 8 dígitos');
   assert.strictEqual(followup.numeroWhatsApp('+55 (11) 9000-000'), null, 'faltando dígito');
   assert.strictEqual(followup.numeroWhatsApp('+55'), null);
-  assert.strictEqual(followup.numeroWhatsApp('helena@lume.com'), null);
+  assert.strictEqual(followup.numeroWhatsApp('helena@lume.example'), null);
   assert.strictEqual(followup.linkWhatsApp('+55 (11) 9000-000', 'oi'), null);
 });

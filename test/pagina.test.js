@@ -399,10 +399,10 @@ test('redes da última tela: botões redondos com a logo, só as que têm endere
   assert.ok(nav.includes('href="https://wa.me/5571988887777"'));
   assert.ok(!pagina.html(umaProposta(), { hoje: '2026-09-16', marca: { ...MARCA, whatsapp: '' } }).includes('aria-label="WhatsApp"'), 'sem número, sem ícone');
   assert.ok(nav.indexOf('/tela fim') === -1 && h.indexOf('<nav class="redes"') > h.indexOf('<section class="tela fim">'), 'fica na última tela');
-  const comSite = pagina.html(umaProposta(), { hoje: '2026-09-16', marca: { ...MARCA, redes: [{ rede: 'site', url: 'https://exemplo.com.br' }, { rede: 'orkut', url: 'https://x' }] } });
+  const comSite = pagina.html(umaProposta(), { hoje: '2026-09-16', marca: { ...MARCA, redes: [{ rede: 'site', url: 'https://exemplo.example' }, { rede: 'orkut', url: 'https://x' }] } });
   assert.ok(comSite.includes('aria-label="Site"') && !comSite.includes('orkut'), 'rede sem ícone conhecido não quebra a página');
   assert.ok(!pagina.html(umaProposta(), { hoje: '2026-09-16', marca: { ...MARCA, redes: [] } }).includes('class="redes"'));
-  const oculta = pagina.html(umaProposta(), { hoje: '2026-09-16', marca: { ...MARCA, redes: [{ rede: 'site', url: 'https://exemplo.com.br', oculta: true }, { rede: 'tiktok', url: 'https://www.tiktok.com/@x' }] } });
+  const oculta = pagina.html(umaProposta(), { hoje: '2026-09-16', marca: { ...MARCA, redes: [{ rede: 'site', url: 'https://exemplo.example', oculta: true }, { rede: 'tiktok', url: 'https://www.tiktok.com/@x' }] } });
   assert.ok(!oculta.includes('aria-label="Site"') && oculta.includes('aria-label="TikTok"'), 'rede oculta não aparece');
   assert.ok(!pagina.html(umaProposta({ ocultar: ['assinatura'] }), { hoje: '2026-09-16', marca: MARCA }).includes('class="redes"'), 'sem a última tela, sem redes');
 });
@@ -423,7 +423,7 @@ test('Pix copia-e-cola igual ao exemplo do manual do Banco Central', () => {
 });
 
 test('Pix: valor com duas casas, txid da proposta, nome e cidade dentro do limite e sem acento', () => {
-  const c = pagina.pixCopiaECola({ chave: 'a@b.com', nome: 'ÁLEX NUNES PEREIRA SILVA LONGO', cidade: 'Cidade Exemplo' }, 375, '2026-001');
+  const c = pagina.pixCopiaECola({ chave: 'a@b.example', nome: 'ÁLEX NUNES PEREIRA SILVA LONGO', cidade: 'Cidade Exemplo' }, 375, '2026-001');
   assert.ok(c.includes('5406375.00'), 'campo 54 com o valor');
   assert.ok(c.includes('5925ALEX NUNES PEREIRA SILVA '), 'nome em 25 letras, sem acento');
   assert.ok(c.includes('6014Cidade Exemplo'), 'cidade em 15 letras');
@@ -443,6 +443,6 @@ test('Pix aparece só com chave configurada e opção de valor único; o código
   const script = /<script>\n([\s\S]*?)<\/script>/.exec(h)[1];
   const trecho = /var __name = [\s\S]*?var pixCopiaECola = [\s\S]*?\n  var montarAceite/.exec(script)[0].replace(/\n  var montarAceite$/, '');
   const ctx = vm.createContext({});
-  vm.runInContext(`${trecho}; this.c = pixCopiaECola({ chave: 'x@y.com', nome: 'N', cidade: 'C' }, 10, 'p1');`, ctx);
-  assert.strictEqual(ctx.c, pagina.pixCopiaECola({ chave: 'x@y.com', nome: 'N', cidade: 'C' }, 10, 'p1'));
+  vm.runInContext(`${trecho}; this.c = pixCopiaECola({ chave: 'x@y.example', nome: 'N', cidade: 'C' }, 10, 'p1');`, ctx);
+  assert.strictEqual(ctx.c, pagina.pixCopiaECola({ chave: 'x@y.example', nome: 'N', cidade: 'C' }, 10, 'p1'));
 });

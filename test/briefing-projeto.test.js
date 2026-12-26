@@ -49,7 +49,7 @@ const nuvemFalsa = () => {
       b.publicacao = { slug, url: `https://propostas.estudio.example/b/${slug}`, publicadaEm: '2026-09-30T10:00:00', retiradaEm: null };
       return b.publicacao;
     },
-    lerRespostas: async () => ({ em: '2026-09-30T12:00', respostas: { objetivo: 'vender', quem: 'mães', referencias: 'https://exemplo.com.br/loja — o topo' } }),
+    lerRespostas: async () => ({ em: '2026-09-30T12:00', respostas: { objetivo: 'vender', quem: 'mães', referencias: 'https://exemplo.example/loja — o topo' } }),
   };
 };
 
@@ -229,12 +229,12 @@ test('pontes: aguardando briefing, referências, apresentação e perguntas pelo
   const b = briefing.doProjeto(base, pj);
   assert.equal(projetos.aguardandoBriefing(base, pj).briefingId, b.id, 'sem proposta, a tarja aparece');
   const nuvem = nuvemFalsa();
-  nuvem.lerRespostas = async () => ({ em: '2026-09-30T12:00', respostas: { marca: 'Casa Iaiá', admira: 'https://exemplo.com.br/doces — a paleta' } });
+  nuvem.lerRespostas = async () => ({ em: '2026-09-30T12:00', respostas: { marca: 'Casa Iaiá', admira: 'https://exemplo.example/doces — a paleta' } });
   await acoes.publicarBriefing(base, b.id, { nuvem, marca: MARCA });
   const r = await acoes.sincronizarBriefings(base, { nuvem });
   assert.equal(r.respondidos.length, 1);
   assert.equal(projetos.aguardandoBriefing(base, pj), null);
-  assert.deepEqual(r.referencias.map((x) => [x.projetoId, x.ref.url]), [[pj.id, 'https://exemplo.com.br/doces']], 'referência 8.2 pelo vínculo');
+  assert.deepEqual(r.referencias.map((x) => [x.projetoId, x.ref.url]), [[pj.id, 'https://exemplo.example/doces']], 'referência 8.2 pelo vínculo');
   assert.equal('analise' in b, false, 'responder não põe o briefing em fila nenhuma');
   assert.equal(apresentacao.perfilDaMarca(base, pj).briefingId, b.id);
   assert.match(perguntas.doProjeto(base, pj.id), /Briefing de Identidade visual \(resumo\)/);
@@ -249,7 +249,7 @@ test('pontes antigas pela proposta (briefing sem o campo) continuam funcionando'
   base.projetos = [pj];
   assert.equal('projetoId' in b, false);
   assert.equal(projetos.aguardandoBriefing(base, pj).briefingId, b.id);
-  briefing.registrarRespostas(base, b.id, { marca: 'Lume', admira: 'https://exemplo.com.br/a' });
+  briefing.registrarRespostas(base, b.id, { marca: 'Lume', admira: 'https://exemplo.example/a' });
   assert.equal(referencias.doBriefing(base, pj.id, { em: '2026-09-30T10:00' }).length, 1);
   assert.equal(apresentacao.perfilDaMarca(base, p.numero).briefingId, b.id, 'o jeito antigo de chamar');
 });
@@ -679,7 +679,7 @@ function respondido() {
       personalidade: ['Leve', 'Elegante'],
       tempo: '1 a 2 anos',
       tom: { classico: 2, seria: 5 },
-      concorrentes: '@docesexemplo1 — gosto das cores\nhttps://exemplo.com.br/loja o topo\nhttp://inseguro.com.br velho\njavascript:alert(1)\nwww.semesquema.com.br',
+      concorrentes: '@docesexemplo1 — gosto das cores\nhttps://exemplo.example/loja o topo\nhttp://inseguro.example velho\njavascript:alert(1)\nwww.semesquema.example',
       cores_nao: '',
     },
   };
@@ -757,9 +757,9 @@ test('AC 11: o bloco das respostas — seções, rótulo e resposta, etiquetas, 
   assert.equal(linhas.length, 5, 'um por linha');
   assert.equal(linhas[0].textContent, '@docesexemplo1 — gosto das cores', 'o texto junto do link fica visível');
   const links = el.achar((x) => x.className === 'link-texto');
-  assert.deepEqual(links.map((x) => x.textContent), ['@docesexemplo1', 'https://exemplo.com.br/loja', 'www.semesquema.com.br'], 'http e javascript: não viram link');
+  assert.deepEqual(links.map((x) => x.textContent), ['@docesexemplo1', 'https://exemplo.example/loja', 'www.semesquema.example'], 'http e javascript: não viram link');
   for (const l of links) await l.clicar();
-  assert.deepEqual(chamadas.splice(0).map((x) => x[1].url), ['https://www.instagram.com/docesexemplo1/', 'https://exemplo.com.br/loja', 'https://www.semesquema.com.br']);
+  assert.deepEqual(chamadas.splice(0).map((x) => x[1].url), ['https://www.instagram.com/docesexemplo1/', 'https://exemplo.example/loja', 'https://www.semesquema.example']);
   assert.match(el.achar((x) => x.className === 'dica nao-respondeu')[0].textContent, /^Não respondeu: .*E cores que NÃO podem entrar\?/);
   await el.achar((x) => x.tagName === 'BUTTON' && x.textContent === 'Copiar tudo')[0].clicar();
   assert.deepEqual(chamadas.pop(), ['copiar', { texto: v.texto }]);
@@ -808,17 +808,17 @@ test('11.2 AC 9: comLinks — HTTPS:// vira https:// na URL; javascript, http e 
     for (const l of links(texto)) await l.clicar();
     return chamadas.map((x) => x[1].url);
   };
-  assert.deepEqual(await abrir('veja HTTPS://loja.com agora'), ['https://loja.com']);
-  assert.deepEqual(await abrir('Https://Loja.com/Caminho'), ['https://Loja.com/Caminho'], 'só o esquema muda');
-  assert.equal(links('HTTPS://loja.com')[0].textContent, 'HTTPS://loja.com', 'o texto mostrado é o que o cliente escreveu');
-  for (const texto of ['JAVASCRIPT://alert(1)', 'javascript:alert(1)', 'http://loja.com', 'HTTP://loja.com', 'data:text/html,oi', 'contato@www.loja.com', 'iara@casa.com.br', 'xwww.loja.com']) {
+  assert.deepEqual(await abrir('veja HTTPS://loja.example agora'), ['https://loja.example']);
+  assert.deepEqual(await abrir('Https://Loja.example/Caminho'), ['https://Loja.example/Caminho'], 'só o esquema muda');
+  assert.equal(links('HTTPS://loja.example')[0].textContent, 'HTTPS://loja.example', 'o texto mostrado é o que o cliente escreveu');
+  for (const texto of ['JAVASCRIPT://alert(1)', 'javascript:alert(1)', 'http://loja.example', 'HTTP://loja.example', 'data:text/html,oi', 'contato@www.loja.example', 'iara@casa.example', 'xwww.loja.example']) {
     assert.deepEqual(links(texto), [], texto);
     assert.equal(comLinks(texto).map((x) => (typeof x === 'string' ? x : x.textContent)).join(''), texto, `${texto}: o texto fica inteiro`);
   }
-  assert.deepEqual(await abrir('www.loja.com'), ['https://www.loja.com']);
-  assert.deepEqual(await abrir('(www.loja.com)'), ['https://www.loja.com']);
-  assert.deepEqual(await abrir('https://www.loja.com'), ['https://www.loja.com']);
-  assert.deepEqual(await abrir('escreva para contato@www.loja.com ou veja www.loja.com'), ['https://www.loja.com'], 'o e-mail fica texto, o www solto é link');
+  assert.deepEqual(await abrir('www.loja.example'), ['https://www.loja.example']);
+  assert.deepEqual(await abrir('(www.loja.example)'), ['https://www.loja.example']);
+  assert.deepEqual(await abrir('https://www.loja.example'), ['https://www.loja.example']);
+  assert.deepEqual(await abrir('escreva para contato@www.loja.example ou veja www.loja.example'), ['https://www.loja.example'], 'o e-mail fica texto, o www solto é link');
   // toda URL que sai para o canal passa na trava do main.js (que não foi afrouxada)
   assert.ok(chamadas.every(([c, d]) => c === 'abrirLink' && /^https:\/\//.test(d.url)));
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'main.js'), 'utf8'), /abrirLink\(\{ url \}\) \{\n\s+if \(!\/\^https:\\\/\\\/\/\.test/, 'o canal segue só https');

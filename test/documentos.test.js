@@ -18,7 +18,7 @@ const { MARCA } = require('../src/core/marca');
 
 function cenario() {
   const base = {};
-  const c = clientes.criar(base, { nome: 'Helena Moura', empresa: 'Loja de Pets', email: 'helena@boutique.com.br', em: '2026-09-01' });
+  const c = clientes.criar(base, { nome: 'Helena Moura', empresa: 'Loja de Pets', email: 'helena@boutique.example', em: '2026-09-01' });
   const p = propostas.criar(base, { cliente: 'Helena Moura', empresa: 'Loja de Pets', marcados: [{ id: 'completa' }], validadeDias: 5, em: '2026-09-10' });
   p.clienteId = c.id;
   p.status = 'aprovada';

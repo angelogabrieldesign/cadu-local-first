@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * O app de design por linha de comando.
+ * O Cadu por linha de comando.
  *
  * CLI antes da UI: o núcleo funciona inteiro aqui antes de qualquer tela existir. A tela
  * vai desenhar o que estes comandos já resolvem — nunca decidir nada que eles não decidam.
@@ -928,7 +928,7 @@ async function cmdProposta([sub, ...resto]) {
 }
 
 const AJUDA = `
-  app de design — propostas comerciais
+  Cadu: propostas, clientes e projetos de design
 
   servico lista [--todos]
   servico novo --nome "Landing page" --preco 1800 --prazo 15 [--resumo "..."] [--inclui "Layout|Versão mobile"] [--mensal]
@@ -1095,14 +1095,14 @@ const AJUDA = `
   calendario legenda <peça> <rede> "texto" | --arquivo x.txt   a legenda daquela rede
   calendario kit <peça> <rede>                           copia a legenda para colar na rede
   calendario postado <peça> <rede> [--desfazer]          marca que já foi postado (só você marca)
-  calendario posts-pasta --criar | <link>                a "Posts" do gerador de artes, em "2. Criativos" da sua marca
-  calendario buscar-artes | sugestoes                    a arte que o gerador de artes mandou, como sugestão
+  calendario posts-pasta --criar | <link>                a "Posts" do Biel, em "2. Criativos" da sua marca
+  calendario buscar-artes | sugestoes                    a arte que o Biel mandou, como sugestão
   calendario juntar <pasta> [peça] | dispensar <pasta>   você confirma (ou dispensa, e ela não volta)
 
-  angeloia                                               os espaços ligados e o link da pasta de cada um
-  angeloia espaco <cliente> <marca|-> <slug|->           liga a marca a um espaço (oficina3d, estudio); "-" desliga
-  angeloia ver <projeto> <peça>                          o JSON que vai para o gerador de artes
-  angeloia publicar                                      deixa as pastas iguais à base (o app faz sozinho ao salvar)
+  biel                                                   os espaços ligados e o link da pasta de cada um
+  biel espaco <cliente> <marca|-> <slug|->               liga a marca (ou o cliente, com "-") a um espaço do Biel; slug "-" desliga
+  biel ver <projeto> <peça>                              o JSON que vai para o Biel
+  biel publicar                                          deixa as pastas iguais à base (o app faz sozinho ao salvar)
 
   apresentacao nova <projeto>                            o deck da identidade, a partir do briefing
   apresentacao paleta <id> --cor "#F97C05|Laranja|marca" --cor "#1B1B1D|Preto|textos" …
@@ -2396,27 +2396,27 @@ async function cmdCalendario([sub, ...resto]) {
   throw new Error(`comando desconhecido: calendario ${sub}`);
 }
 
-async function cmdAngeloia([sub, ...resto]) {
+async function cmdBiel([sub, ...resto]) {
   const { soltos } = opcoes(resto);
-  const angeloia = require('../core/angeloia');
+  const biel = require('../core/biel');
 
   if (!sub || sub === 'lista') {
-    const lista = angeloia.espacos(carregarBase());
+    const lista = biel.espacos(carregarBase());
     if (!lista.length) {
-      console.log(`\n  nenhuma marca no gerador de artes. Ligue com:  angeloia espaco <cliente> <marca> <${Object.keys(angeloia.ESPACOS).join('|')}>\n`);
+      console.log(`\n  nenhuma marca ligada ao Biel. Ligue com:  biel espaco <cliente> <marca> <${Object.keys(biel.ESPACOS).join('|')}>\n`);
       return;
     }
-    for (const e of lista) console.log(`\n  ${e.slug.padEnd(14)} ${e.nome} (${e.clienteId}${e.marcaId ? ` ${e.marcaId}` : ''})\n  ${''.padEnd(14)} ${e.pasta ? e.pasta.url : 'pasta ainda não criada — rode: angeloia publicar'}`);
-    console.log('\n  o link vai no gerador de artes, em "Editar espaços" → "Link da pasta das demandas"\n');
+    for (const e of lista) console.log(`\n  ${e.slug.padEnd(14)} ${e.nome} (${e.clienteId}${e.marcaId ? ` ${e.marcaId}` : ''})\n  ${''.padEnd(14)} ${e.pasta ? e.pasta.url : 'pasta ainda não criada. Rode:  biel publicar'}`);
+    console.log('\n  o link vai no Biel, em "Editar espaços" → "Pasta de demandas do Cadu"\n');
     return;
   }
 
   if (sub === 'espaco') {
-    if (!soltos[0] || !soltos[1]) throw new Error('diga o cliente e a marca: angeloia espaco <cliente> <marca|-> <slug|->');
+    if (!soltos[0] || !soltos[1]) throw new Error('diga o cliente e a marca: biel espaco <cliente> <marca|-> <slug|->');
     const marcaId = soltos[1] === '-' ? null : soltos[1];
     const slug = !soltos[2] || soltos[2] === '-' ? null : soltos[2];
-    const r = comBase((base) => angeloia.definirEspaco(base, soltos[0], marcaId, slug));
-    console.log(r.slug ? `\n✓ ${r.nome} publica no espaço ${r.slug}. Agora:  angeloia publicar\n` : `\n✓ ${r.nome} saiu do gerador de artes (a próxima publicação tira as peças de lá)\n`);
+    const r = comBase((base) => biel.definirEspaco(base, soltos[0], marcaId, slug));
+    console.log(r.slug ? `\n✓ ${r.nome} publica no espaço ${r.slug}. Agora:  biel publicar\n` : `\n✓ ${r.nome} saiu do Biel (a próxima publicação tira as peças de lá)\n`);
     return;
   }
 
@@ -2424,15 +2424,15 @@ async function cmdAngeloia([sub, ...resto]) {
     const base = carregarBase();
     const projeto = projetos.buscar(base, soltos[0]);
     const { demanda } = projetos.buscarDemanda(base, soltos[0], soltos[1]);
-    const j = angeloia.montar(base, projeto, demanda);
-    if (!j) throw new Error(angeloia.espacoDoProjeto(base, projeto) ? `"${demanda.titulo}" não tem formato de post (estático, carrossel, capa de Reels ou storys)` : `a marca de "${projeto.nome}" não está em nenhum espaço do gerador de artes`);
+    const j = biel.montar(base, projeto, demanda);
+    if (!j) throw new Error(biel.espacoDoProjeto(base, projeto) ? `"${demanda.titulo}" não tem formato de post (estático, carrossel, capa de Reels ou storys)` : `a marca de "${projeto.nome}" não está em nenhum espaço do Biel`);
     console.log(JSON.stringify(j, null, 2));
     return;
   }
 
   if (sub === 'publicar') {
     const base = carregarBase();
-    const r = await angeloia.publicar(base, { diretorioDados: store.diretorioDados() });
+    const r = await biel.publicar(base, { diretorioDados: store.diretorioDados() });
     store.salvar(base);
     if (r.pulado) throw new Error(r.pulado);
     console.log(`\n  ${r.gravados.length} gravadas · ${r.iguais} iguais · ${r.tirados.length} tiradas`);
@@ -2442,7 +2442,7 @@ async function cmdAngeloia([sub, ...resto]) {
     return;
   }
 
-  throw new Error(`comando desconhecido: angeloia ${sub}`);
+  throw new Error(`comando desconhecido: biel ${sub}`);
 }
 
 async function cmdAprovacao([sub, ...resto]) {
@@ -3120,7 +3120,8 @@ function main(argv) {
   if (cmd === 'projeto') return cmdProjeto(resto);
   if (cmd === 'designer') return cmdDesigner(resto);
   if (cmd === 'aprovacao') return cmdAprovacao(resto);
-  if (cmd === 'angeloia') return cmdAngeloia(resto);
+  // "angeloia" é o nome antigo, que roteiros e a documentação do Biel ainda usam: vale, mas não aparece na ajuda
+  if (cmd === 'biel' || cmd === 'angeloia') return cmdBiel(resto);
   if (cmd === 'calendario') return cmdCalendario(resto);
   if (cmd === 'apresentacao') return cmdApresentacao(resto);
   if (cmd === 'venda') return cmdVenda(resto);

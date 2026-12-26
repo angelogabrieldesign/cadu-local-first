@@ -48,14 +48,14 @@ test('8.2 AC3: só http e https; o mesmo link (www, barra, http) não entra duas
     assert.throws(() => referencias.adicionarLink(base, p.id, { url }), /http|endereço/, url);
   }
   assert.equal(referencias.deProjeto(p).length, 0);
-  referencias.adicionarLink(base, p.id, { url: 'http://exemplo.com.br/loja/' });
-  assert.throws(() => referencias.adicionarLink(base, p.id, { url: 'https://www.exemplo.com.br/loja' }), /já está nas referências/);
+  referencias.adicionarLink(base, p.id, { url: 'http://exemplo.example/loja/' });
+  assert.throws(() => referencias.adicionarLink(base, p.id, { url: 'https://www.exemplo.example/loja' }), /já está nas referências/);
 });
 
 test('8.2 AC3: o print é pedido só para site; Instagram, Facebook, TikTok e Pinterest ficam sem', () => {
   const { base, p } = comProjeto();
-  const site = referencias.adicionarLink(base, p.id, { url: 'http://site-antigo.com.br' });
-  assert.deepEqual(referencias.pedidoDePrint(p, site), { id: `ref-${p.id}-r1`, url: 'http://site-antigo.com.br/', http: true, refazer: false });
+  const site = referencias.adicionarLink(base, p.id, { url: 'http://site-antigo.example' });
+  assert.deepEqual(referencias.pedidoDePrint(p, site), { id: `ref-${p.id}-r1`, url: 'http://site-antigo.example/', http: true, refazer: false });
   for (const url of ['https://www.instagram.com/p/abc/', 'https://m.facebook.com/marca', 'https://www.tiktok.com/@marca', 'https://br.pinterest.com/pin/1', 'https://pin.it/x']) {
     const r = referencias.adicionarLink(base, p.id, { url });
     assert.equal(referencias.pedidoDePrint(p, r), null, url);
@@ -64,8 +64,8 @@ test('8.2 AC3: o print é pedido só para site; Instagram, Facebook, TikTok e Pi
 });
 
 test('8.2 AC3: o motor do retrato aceita http só quando a referência pede; o Portfólio continua só https', () => {
-  assert.throws(() => retratos.pedidoDe({ id: 'x', url: 'http://a.com' }), /só aceita https/);
-  assert.equal(retratos.pedidoDe({ id: 'x', url: 'http://a.com', http: true }).url, 'http://a.com/');
+  assert.throws(() => retratos.pedidoDe({ id: 'x', url: 'http://a.example' }), /só aceita https/);
+  assert.equal(retratos.pedidoDe({ id: 'x', url: 'http://a.example', http: true }).url, 'http://a.example/');
   assert.throws(() => retratos.pedidoDe({ id: 'x', url: 'javascript:alert(1)', http: true }), /http/);
 });
 
@@ -73,7 +73,7 @@ test('8.2 AC3: print que falha não impede nem apaga a referência', async () =>
   const { base, p } = comProjeto();
   const dir = temp('falha');
   try {
-    const ref = referencias.adicionarLink(base, p.id, { url: 'https://fora-do-ar.com.br' });
+    const ref = referencias.adicionarLink(base, p.id, { url: 'https://fora-do-ar.example' });
     const r = await referencias.tirarPrint({ lerBase: () => base, gravar: async (fn) => fn(base), projetoId: p.id, refId: ref.id, dir, obterPrint: async () => ({ pagina: null, falhas: [{ erro: 'o site não respondeu' }] }) });
     assert.deepEqual(r, { ok: false, motivo: 'o site não respondeu' });
     const lancou = await referencias.tirarPrint({ lerBase: () => base, gravar: async (fn) => fn(base), projetoId: p.id, refId: ref.id, dir, obterPrint: () => { throw new Error('sem Electron'); } });
@@ -117,7 +117,7 @@ test('8.2 AC2/AC3/AC4: a CLI adiciona, lista, edita, remove e refaz o print — 
     assert.equal(lerBase().projetos[0].referencias[1].print, null);
 
     // falha do print: a referência fica
-    assert.match(cli(['projeto', 'referencia', 'pj1', '--url', 'https://fora.com.br'], { DESIGN_PRINT_DE_TESTE: 'falha' }), /sem print: o site não respondeu[\s\S]*--refazer-print r3/);
+    assert.match(cli(['projeto', 'referencia', 'pj1', '--url', 'https://fora.example'], { DESIGN_PRINT_DE_TESTE: 'falha' }), /sem print: o site não respondeu[\s\S]*--refazer-print r3/);
     assert.equal(lerBase().projetos[0].referencias.length, 3);
 
     // javascript: recusado, nada gravado
@@ -200,10 +200,10 @@ test('8.2 AC6: sem referência, a mensagem não traz a seção vazia', () => {
 // ── do briefing ─────────────────────────────────────────────────────────────
 
 test('8.2 AC7: cada linha com link vira {url, o comentário da linha}; linha sem link é ignorada', () => {
-  assert.deepEqual(referencias.linksDaResposta('https://nubank.com.br — a simplicidade\nwww.natura.com.br: as cores\nsó texto, sem link\n\n(https://x.com/a/). o tom'), [
-    { url: 'https://nubank.com.br/', aproveitar: 'a simplicidade' },
-    { url: 'https://www.natura.com.br/', aproveitar: 'as cores' },
-    { url: 'https://x.com/a/', aproveitar: 'o tom' },
+  assert.deepEqual(referencias.linksDaResposta('https://marcaroxa.example — a simplicidade\nwww.marcaverde.example: as cores\nsó texto, sem link\n\n(https://x.example/a/). o tom'), [
+    { url: 'https://marcaroxa.example/', aproveitar: 'a simplicidade' },
+    { url: 'https://www.marcaverde.example/', aproveitar: 'as cores' },
+    { url: 'https://x.example/a/', aproveitar: 'o tom' },
   ]);
   assert.deepEqual(referencias.linksDaResposta('javascript:alert(1) — isso não'), []);
   assert.deepEqual(referencias.linksDaResposta(undefined), []);
@@ -223,34 +223,34 @@ function comBriefingRespondido() {
 test('8.2 AC7: só `referencias` e `admira` viram referência, com origem briefing — concorrentes, canais e material não', () => {
   const { base, p, b } = comBriefingRespondido();
   briefing.registrarRespostas(base, b.id, {
-    admira: 'https://nubank.com.br — a simplicidade',
+    admira: 'https://marcaroxa.example — a simplicidade',
     referencias: 'https://www.dribbble.com/shots/1 a tipografia',
-    concorrentes: 'https://concorrente.com.br',
+    concorrentes: 'https://concorrente.example',
     canais: 'https://instagram.com/lume',
     material: 'https://drive.google.com/pasta',
   }, { em: '2026-09-30T09:00' });
   const criadas = referencias.doBriefing(base, p.id, { em: '2026-09-30T09:00' });
   assert.deepEqual(criadas.map((r) => [r.url, r.aproveitar, r.origem]).sort(), [
-    ['https://nubank.com.br/', 'a simplicidade', 'briefing'],
+    ['https://marcaroxa.example/', 'a simplicidade', 'briefing'],
     ['https://www.dribbble.com/shots/1', 'a tipografia', 'briefing'],
   ]);
 });
 
 test('8.2 AC7: re-sincronizar não duplica, não desfaz a edição dele e não ressuscita a apagada', () => {
   const { base, p, b } = comBriefingRespondido();
-  briefing.registrarRespostas(base, b.id, { admira: 'https://nubank.com.br — a simplicidade\nhttps://natura.com.br — as cores' });
+  briefing.registrarRespostas(base, b.id, { admira: 'https://marcaroxa.example — a simplicidade\nhttps://marcaverde.example — as cores' });
   assert.equal(referencias.doBriefing(base, p.id).length, 2);
   assert.equal(referencias.doBriefing(base, p.id).length, 0, 'de novo: nada novo');
 
-  const nubank = referencias.deProjeto(p).find((r) => r.url.includes('nubank'));
-  referencias.editar(base, p.id, nubank.id, { aproveitar: 'só o roxo' });
-  const natura = referencias.deProjeto(p).find((r) => r.url.includes('natura'));
-  referencias.remover(base, p.id, natura.id);
+  const marcaRoxa = referencias.deProjeto(p).find((r) => r.url.includes('marcaroxa'));
+  referencias.editar(base, p.id, marcaRoxa.id, { aproveitar: 'só o roxo' });
+  const marcaVerde = referencias.deProjeto(p).find((r) => r.url.includes('marcaverde'));
+  referencias.remover(base, p.id, marcaVerde.id);
 
   // o cliente reescreve com barra, www e http — ainda é o mesmo link
-  briefing.registrarRespostas(base, b.id, { admira: 'http://www.nubank.com.br/ — outra coisa\nhttps://www.natura.com.br/ — as cores' });
+  briefing.registrarRespostas(base, b.id, { admira: 'http://www.marcaroxa.example/ — outra coisa\nhttps://www.marcaverde.example/ — as cores' });
   assert.deepEqual(referencias.doBriefing(base, p.id), []);
-  assert.deepEqual(referencias.deProjeto(p).map((r) => [r.url, r.aproveitar]), [['https://nubank.com.br/', 'só o roxo']]);
+  assert.deepEqual(referencias.deProjeto(p).map((r) => [r.url, r.aproveitar]), [['https://marcaroxa.example/', 'só o roxo']]);
 });
 
 test('8.2 AC7: a sincronia do briefing traz os links para o projeto da mesma venda', async () => {
@@ -261,11 +261,11 @@ test('8.2 AC7: a sincronia do briefing traz os links para o projeto da mesma ven
       b.publicacao = { slug, url: `https://x/b/${slug}`, publicadaEm: '2026-09-29T10:00', retiradaEm: null };
       return b.publicacao;
     },
-    lerRespostas: async () => ({ em: '2026-09-30T08:00', respostas: { admira: 'https://nubank.com.br — a simplicidade', concorrentes: 'https://concorrente.com.br' } }),
+    lerRespostas: async () => ({ em: '2026-09-30T08:00', respostas: { admira: 'https://marcaroxa.example — a simplicidade', concorrentes: 'https://concorrente.example' } }),
   };
   await acoes.publicarBriefing(base, prop.numero, { nuvem, marca: MARCA });
   const r = await acoes.sincronizarBriefings(base, { nuvem });
-  assert.deepEqual(r.referencias.map((x) => [x.projetoId, x.ref.url]), [[p.id, 'https://nubank.com.br/']]);
+  assert.deepEqual(r.referencias.map((x) => [x.projetoId, x.ref.url]), [[p.id, 'https://marcaroxa.example/']]);
   assert.deepEqual(referencias.deProjeto(p).map((x) => x.origem), ['briefing']);
   // o link que chegou é site: entra na fila de prints pendentes da tela
   assert.deepEqual(referencias.semPrint(base), [{ projetoId: p.id, refId: 'r1' }]);
@@ -277,10 +277,10 @@ test('8.2 AC7: projeto ligado à venda DEPOIS do briefing respondido também rec
   const prop = propostas.criar(base, { cliente: 'Davi', clienteId: c.id, marcados: [{ id: 'completa' }] });
   propostas.aprovar(base, prop.numero, { escolha: { opcao: 'Identidade Completa', adicionais: [], pedidos: [], unico: 1000, mensal: 0 } });
   const b = briefing.daProposta(base, prop);
-  briefing.registrarRespostas(base, b.id, { admira: 'https://nubank.com.br — a simplicidade' });
+  briefing.registrarRespostas(base, b.id, { admira: 'https://marcaroxa.example — a simplicidade' });
   const p = projetos.criar(base, { clienteId: c.id, nome: 'Já existia', tipo: 'identidade' });
   projetos.ligarProposta(base, p.id, prop.numero);
-  assert.deepEqual(referencias.deProjeto(p).map((r) => r.url), ['https://nubank.com.br/']);
+  assert.deepEqual(referencias.deProjeto(p).map((r) => r.url), ['https://marcaroxa.example/']);
 });
 
 test('8.2 AC7: @perfil do briefing vira o Instagram, sem print; e-mail e nome inválido não', () => {
@@ -289,7 +289,7 @@ test('8.2 AC7: @perfil do briefing vira o Instagram, sem print; e-mail e nome in
     { url: 'https://instagram.com/cafe_da_ana', aproveitar: 'o tom' },
   ]);
   // e-mail, usuário com caractere que o Instagram recusa, ponto duplo, @ sozinho: nada
-  assert.deepEqual(referencias.linksDaResposta('ana@loja.com.br\n@loja-bonita\n@.loja\n@a..b\n@'), []);
+  assert.deepEqual(referencias.linksDaResposta('ana@loja.example\n@loja-bonita\n@.loja\n@a..b\n@'), []);
   // o @ que já está dentro de um link é do link, não um perfil a mais
   assert.deepEqual(referencias.linksDaResposta('https://www.tiktok.com/@marca o ritmo').map((x) => x.url), ['https://www.tiktok.com/@marca']);
   const { base, p } = comProjeto();
@@ -385,7 +385,7 @@ test('QA A5: no Instagram a query e o @ do caminho saem da chave; nos outros sit
   const k = referencias.chaveDaUrl;
   assert.equal(k('https://www.instagram.com/loja/?igsh=MWx3dGh'), k('https://instagram.com/loja'));
   assert.equal(k('https://instagram.com/@Loja'), k('https://instagram.com/loja'));
-  assert.notEqual(k('https://blog.com.br/?p=12'), k('https://blog.com.br/?p=13'));
+  assert.notEqual(k('https://blog.example/?p=12'), k('https://blog.example/?p=13'));
   const { base, p, b } = comBriefingRespondido();
   referencias.adicionarLink(base, p.id, { url: 'https://www.instagram.com/loja?igsh=abc' });
   briefing.registrarRespostas(base, b.id, { admira: '@loja\nhttps://instagram.com/@loja/' });
@@ -398,7 +398,7 @@ test('QA A6: print que falhou não volta aos pendentes até pedirem de novo; pro
   const png = path.join(dir, 'motor.png');
   try {
     fs.writeFileSync(png, PNG);
-    const ref = referencias.adicionarLink(base, p.id, { url: 'https://fora.com.br' });
+    const ref = referencias.adicionarLink(base, p.id, { url: 'https://fora.example' });
     const args = { lerBase: () => base, gravar: async (fn) => fn(base), projetoId: p.id, refId: ref.id, dir };
     assert.deepEqual(referencias.semPrint(base), [{ projetoId: p.id, refId: ref.id }]);
     await referencias.tirarPrint({ ...args, obterPrint: async () => ({ pagina: null, falhas: [{ erro: 'caiu' }] }), em: '2026-09-30T10:00' });

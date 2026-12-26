@@ -1,4 +1,4 @@
-# Guia para a IA: configurar o App de Design para quem vai usar
+# Guia para a IA: configurar o Cadu para quem vai usar
 
 Você é a IA (Claude Code, Codex, Cursor…) de uma pessoa que clonou este repositório para organizar o
 **próprio** trabalho de design. O app vem cru: nenhuma marca, cliente ou preço. Seu trabalho é
@@ -55,8 +55,8 @@ Copie `marca.exemplo.json` para `marca.local.json` e preencha com as respostas.
 | `quemSou`, `fechoQuemSou` | a tela "Quem sou eu?". Lista vazia tira a tela |
 | `pagamento` | os textos de pagamento. `condicoesDoContrato` entra no contrato |
 | `urlBase` | endereço do Worker dela (passo 6) |
-| `recursos` | `geradorDeArtes`, desligado de fábrica: liga o app a um gerador de artes à parte, que não vem aqui |
-| `espacos` | só com o gerador ligado: os espaços dele, `{ "slug-do-espaco": "Nome que aparece" }` |
+| `recursos` | `geradorDeArtes`, desligado de fábrica: liga o Cadu ao Biel, o gerador de artes, que é um app à parte (passo 9) |
+| `espacos` | só com o Biel ligado: os espaços dele, `{ "slug-do-espaco": "Nome que aparece" }` |
 | `contasBloqueadas` | domínios de e-mail em que nada pode ser publicado por engano |
 
 A foto entra com `npm run cli -- perfil foto caminho/da/foto.png` e depois
@@ -79,6 +79,8 @@ npm run cli -- cliente novo --nome "Nome dela" --pessoal
 npm run cli -- projeto novo --cliente <id> --nome "Instagram" --tipo social --pessoal
 npm run cli -- projeto editar <id do projeto> --papel instagram
 ```
+
+Na janela é mais curto: o Calendário vazio oferece o cadastro e o botão "Criar meu Instagram".
 
 ## 5. A primeira proposta
 
@@ -143,7 +145,37 @@ Precisa do passo 6 com D1 e R2 (os comandos estão no `wrangler.example.jsonc`).
 A base vai cifrada: o servidor não lê. Quem perde a chave perde a cópia do servidor, não a do
 computador.
 
-## 9. Se você for mudar o código
+## 9. Biel, o gerador de artes (opcional)
+
+O [Biel](https://github.com/angelogabrieldesign/biel-gerador-de-artes) monta a arte dos posts. Ligado, o Cadu
+manda para ele os posts dos projetos de social media, e a arte pronta volta para o Calendário.
+
+A ligação **só funciona pelo Google Drive** (passo 7). Os dois apps precisam ver as mesmas pastas: use a mesma
+conta do Google nos dois, ou compartilhe a pasta com a conta do Biel.
+
+**Para os posts irem:**
+
+1. Em `marca.local.json`, ligue o recurso e dê um nome ao espaço (letras minúsculas, números e hífen):
+   `"recursos": { "geradorDeArtes": true }` e `"espacos": { "minha-marca": "Minha marca" }`. Feche e abra o app.
+2. Em **Clientes**, abra a ficha e, em Marcas, escolha o **Espaço no Biel**. Projeto com marca usa o espaço da
+   marca. Projeto sem marca, como o que o botão "Criar meu Instagram" cria, usa o espaço do cliente.
+3. Aperte **Copiar o link da pasta**.
+4. No Biel, abra **Editar espaços** e cole o link em **Pasta de demandas do Cadu**.
+
+Vai o post que tem formato marcado: estático, carrossel, capa de Reels ou storys. Depois disso o Cadu publica
+sozinho ao salvar.
+
+**Para a arte voltar ao Calendário:**
+
+1. No **Calendário**, abra **Artes prontas** e crie a pasta "Posts". Ela precisa existir: o Biel não cria.
+2. Aperte **Copiar o link da pasta**. Este link é outro: é o da pasta "2. Criativos", onde a "Posts" mora.
+3. No Biel, em **Editar espaços**, cole em **Link da pasta do Drive**.
+
+A arte só volta de um espaço próprio do Biel, com pasta do Drive. Do espaço Principal, não.
+
+Pelo terminal: `npm run cli -- biel` mostra os espaços ligados e o link de cada pasta.
+
+## 10. Se você for mudar o código
 
 - **CLI antes da tela.** `src/core` resolve; a janela só desenha.
 - **Toda data passa por `src/core/tempo.js`.** `new Date().toISOString()` é UTC, e à noite no Brasil a
@@ -153,7 +185,7 @@ computador.
 - **Funciona no Mac e no Windows.** Nada que só exista em um deles.
 - **Sem dependência nova** além de Electron e Wrangler, a não ser que ela aceite.
 
-## 10. Problemas comuns
+## 11. Problemas comuns
 
 | Sintoma | Causa provável |
 |---|---|

@@ -11,7 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { umaPorVez } = require('../src/core/uma-por-vez');
 
-test('rodada que termina sem await (a base sem espaço do AngeloIA) não prende as seguintes', () => {
+test('rodada que termina sem await (a base sem espaço do Biel) não prende as seguintes', () => {
   const modulo = JSON.stringify(path.join(__dirname, '..', 'src', 'core', 'uma-por-vez.js'));
   const roteiro = `
     const { umaPorVez } = require(${modulo});
@@ -49,6 +49,6 @@ test('nunca duas ao mesmo tempo, e quem chegou durante uma rodada roda depois de
 
 test('o main usa a fila e não tem mais o encadeamento que se chamava de volta', () => {
   const main = require('node:fs').readFileSync(path.join(__dirname, '..', 'src', 'ui', 'main.js'), 'utf8');
-  assert.match(main, /const publicarNoAngeloIA = umaPorVez\(/);
-  assert.doesNotMatch(main, /\.then\(\(\) => publicarNoAngeloIA\(\)\)/);
+  assert.match(main, /const publicarNoBiel = umaPorVez\(/);
+  assert.doesNotMatch(main, /\.then\(\(\) => publicarNoBiel\(\)\)/);
 });

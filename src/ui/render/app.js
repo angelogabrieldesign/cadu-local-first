@@ -318,12 +318,15 @@ let enderecoLocal = null;
 // ── gaveta ───────────────────────────────────────────────────────────────────
 
 let aoFecharGaveta = null;
-/** As fichas que ficaram por baixo, da primeira à última: `{ ficha, classe, partes, rolagem }`. */
+/** A ficha de cima pode ter mudado o que a de baixo mostra: `aoVoltar` deixa a de baixo se atualizar. */
+let aoVoltarGaveta = null;
+/** As fichas que ficaram por baixo, da primeira à última: `{ ficha, classe, partes, rolagem, aoVoltar }`. */
 let fichasPorBaixo = [];
 
 function fecharGaveta() {
   const aviso = aoFecharGaveta;
   aoFecharGaveta = null;
+  aoVoltarGaveta = null;
   fichasPorBaixo = [];
   if (aviso) aviso();
   const g = document.getElementById('gaveta');
@@ -345,6 +348,8 @@ function voltarGaveta() {
   g.replaceChildren(...antes.partes);
   const miolo = g.querySelector('.miolo');
   if (miolo) miolo.scrollTop = antes.rolagem;
+  aoVoltarGaveta = antes.aoVoltar;
+  if (aoVoltarGaveta) aoVoltarGaveta();
 }
 
 /**
@@ -560,7 +565,7 @@ const limparRascunho = (chave) => guardaLocal.apagar(chave);
 
 const avisoDeRascunho = (r) =>
   r.recuperado
-    ? h('p', { class: 'dica', style: { color: 'var(--verde)' } }, 'Recuperei o que você estava escrevendo da última vez. Salve para guardar de verdade.')
+    ? h('p', { class: 'dica', style: { color: 'var(--verde-texto)' } }, 'Recuperei o que você estava escrevendo da última vez. Salve para guardar de verdade.')
     : null;
 
 /**
@@ -568,7 +573,7 @@ const avisoDeRascunho = (r) =>
  * resposta (`aoFechar`): ela já foi respondida como "fechada". Abrir de novo uma ficha que está na
  * pilha volta até ela, com o conteúdo novo.
  */
-function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFechar = null }) {
+function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFechar = null, aoVoltar = null }) {
   const g = document.getElementById('gaveta');
   const ficha = `${rotulo || ''}|${titulo}`;
   const anterior = aoFecharGaveta;
@@ -578,7 +583,7 @@ function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFe
   if (naPilha >= 0) fichasPorBaixo.length = naPilha;
   else if (!g.hidden && !anterior && !mesma) {
     const antes = g.querySelector('.miolo');
-    fichasPorBaixo.push({ ficha: g.dataset.ficha, classe: g.className, partes: [...g.childNodes], rolagem: antes ? antes.scrollTop : 0 });
+    fichasPorBaixo.push({ ficha: g.dataset.ficha, classe: g.className, partes: [...g.childNodes], rolagem: antes ? antes.scrollTop : 0, aoVoltar: aoVoltarGaveta });
   }
   if (anterior) anterior();
   const rodape = [].concat(pe ?? []).filter(Boolean);
@@ -598,10 +603,12 @@ function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFe
   g.hidden = false;
   document.getElementById('fundo-gaveta').hidden = false;
   aoFecharGaveta = aoFechar;
+  aoVoltarGaveta = aoVoltar;
   return g;
 }
 
 document.getElementById('fundo-gaveta').addEventListener('click', fecharGaveta);
+new ResizeObserver(([x]) => document.body.style.setProperty('--avisos', `${Math.ceil(x.contentRect.height)}px`)).observe(document.getElementById('avisos'));
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !document.getElementById('gaveta').hidden) voltarGaveta();
 });
@@ -1670,7 +1677,7 @@ async function telaClientes() {
 
   return h('div', { class: 'tela', style: { 'max-width': filtroClientes.visao === 'quadro' ? 'none' : '1180px' } },
     cabeca('Clientes', `${d.lista.length} ${d.lista.length === 1 ? 'cliente' : 'clientes'} · contatos: ${pr.hoje}/${pr.metaHoje} hoje, ${pr.semana}/${pr.metaSemana} na semana`, [
-      h('button', { class: 'botao chamar', onclick: novoCliente }, icone('mais'), 'Novo cliente'),
+      h('button', { class: 'botao chamar', onclick: () => novoCliente() }, icone('mais'), 'Novo cliente'),
     ]),
     filtros,
     corpo,
@@ -1680,19 +1687,20 @@ async function telaClientes() {
 const NOMES_TIPO_REUNIAO = { meet: 'Google Meet', presencial: 'Presencial', ligacao: 'Ligação', whatsapp: 'WhatsApp' };
 const NOMES_CANAL = { whatsapp: 'WhatsApp', instagram: 'Instagram', ligacao: 'Ligação', email: 'E-mail', presencial: 'Presencial', outro: 'Outro' };
 
-function novoCliente() {
-  const campos = { nome: h('input', { type: 'text' }), empresa: h('input', { type: 'text' }), contato: campoWhatsApp(), instagram: h('input', { type: 'text', placeholder: '@' }), cidade: h('input', { type: 'text' }) };
+/** `eu`: o cadastro de quem usa o app, pedido pelo Calendário; termina de volta nele. */
+function novoCliente({ eu = false } = {}) {
+  const campos = { nome: h('input', { type: 'text', value: eu ? MARCA_DO_APP.primeiroNome || MARCA_DO_APP.nome || '' : '' }), empresa: h('input', { type: 'text' }), contato: campoWhatsApp(), instagram: h('input', { type: 'text', placeholder: '@' }), cidade: h('input', { type: 'text' }) };
   const salvar = h('button', { class: 'botao' }, icone('check'), 'Cadastrar');
   salvar.addEventListener('click', async () => {
-    const c = await executar(salvar, () => chamar('clienteNovo', Object.fromEntries(Object.entries(campos).map(([k, el]) => [k, k === 'contato' ? lerWhatsApp(el) : el.value]))), (x) => `${x.nome} entrou na lista`);
+    const c = await executar(salvar, () => chamar('clienteNovo', { ...Object.fromEntries(Object.entries(campos).map(([k, el]) => [k, k === 'contato' ? lerWhatsApp(el) : el.value])), pessoal: eu }), (x) => (eu ? 'Cadastro feito' : `${x.nome} entrou na lista`));
     if (!c) return;
     fecharGaveta();
-    irPara('clientes');
+    irPara(eu ? 'calendario' : 'clientes');
   });
   abrirGaveta({
     rotulo: 'Clientes',
-    titulo: 'Novo cliente',
-    subtitulo: 'Entra em "Primeiro contato". Registre cada conversa para a meta do dia.',
+    titulo: eu ? 'O seu cadastro' : 'Novo cliente',
+    subtitulo: eu ? 'Os projetos que são seus, como o do Instagram, ficam nele. Só o nome é preciso.' : 'Entra em "Primeiro contato". Registre cada conversa para a meta do dia.',
     miolo: [h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nome', campos.nome), h('label', { class: 'campo' }, 'Empresa', campos.empresa)), h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'WhatsApp', campos.contato), h('label', { class: 'campo' }, 'Instagram', campos.instagram), h('label', { class: 'campo' }, 'Cidade', campos.cidade))],
     pe: [salvar],
   });
@@ -1822,11 +1830,13 @@ async function abrirCliente(id) {
             m.ativo === false ? h('span', { class: 'etiqueta' }, 'arquivada') : null,
             h('small', {}, [m.instagram, propostasDela.length ? `propostas ${propostasDela.join(', ')}` : ''].filter(Boolean).join(' · ')),
             h('div', { style: { 'margin-top': '6px' } }, arquivar),
-            MARCA_DO_APP.recursos.geradorDeArtes ? espacoNoAngeloIA(id, m) : null);
+            MARCA_DO_APP.recursos.geradorDeArtes ? espacoNoBiel(id, m) : null);
         });
 
         return h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Marcas'),
           linhas.length ? h('ul', { class: 'historico' }, linhas) : h('p', { class: 'dica' }, 'Nenhuma marca — é pessoa física, ou você ainda não cadastrou a empresa dele.'),
+          // Projeto sem marca usa o espaço do cliente: é o caso do Instagram de quem usa o app.
+          MARCA_DO_APP.recursos.geradorDeArtes ? espacoNoBiel(id, { id: null, nome: c.nome }, linhas.length ? 'Espaço no Biel dos projetos sem marca' : 'Espaço no Biel') : null,
           h('div', { class: 'caixa', style: { 'margin-top': '10px' } },
             h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nova marca', nomeMarca), h('label', { class: 'campo' }, 'Instagram', instaMarca)),
             addMarca));
@@ -2795,10 +2805,10 @@ function enviosDoProjeto(d, projeto) {
     d.esperaMedia ? h('p', { class: 'dica' }, `Ele costuma responder em ${d.esperaMedia.texto} (${d.esperaMedia.rodadas} ${d.esperaMedia.rodadas === 1 ? 'rodada' : 'rodadas'}).`) : null);
 }
 
-function botaoCriarInstagram(d) {
+function botaoCriarInstagram(d, classe = 'botao secundario') {
   const ig = d && d.instagram;
   if (!ig || ig.existe || !ig.podeCriar) return null;
-  const b = h('button', { class: 'botao secundario', title: 'O projeto do seu Instagram, que o Calendário mostra' }, icone('mais'), 'Criar meu Instagram');
+  const b = h('button', { class: classe, title: 'O projeto do seu Instagram, que o Calendário mostra' }, icone('mais'), 'Criar meu Instagram');
   b.addEventListener('click', async () => {
     const r = await executar(b, () => chamar('projetoInstagramCriar', {}), null);
     if (!r || r === true) return;
@@ -2808,149 +2818,268 @@ function botaoCriarInstagram(d) {
   return b;
 }
 
+const semProjetoInstagram = (d) => {
+  if (d.instagram.podeCriar) {
+    return nada('parado', 'Nenhum post ainda.', 'Crie o projeto do seu Instagram para planejar os posts aqui.', botaoCriarInstagram(d, 'botao'));
+  }
+  return nada('parado', 'Primeiro, diga ao app quem é você.', 'O projeto do seu Instagram fica no seu próprio cadastro. Se você já está em Clientes, abra a sua ficha, marque "Sou eu" e salve.',
+    h('button', { class: 'botao', onclick: () => novoCliente({ eu: true }) }, icone('mais'), 'Fazer o meu cadastro'),
+    h('button', { class: 'botao secundario', onclick: () => irPara('clientes') }, 'Ver Clientes'));
+};
+
 let diaDoCalendario = null;
 const NOMES_DOS_DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+const REDES_DO_POST = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' };
+/** Quantos posts atrasados aparecem na faixa antes do "Mostrar mais". */
+const ATRASADOS_A_VISTA = 3;
 
 async function telaCalendario() {
   let s;
   try {
     s = await chamar('calendario', { dia: diaDoCalendario });
   } catch (erro) {
-    return h('div', { class: 'tela' }, cabeca('Calendário', 'O seu Instagram'),
-      h('div', { class: 'vazio' }, h('strong', {}, 'Falta o projeto Instagram'), erro.message));
+    const d = await chamar('projetos');
+    if (d.instagram.existe) throw erro;
+    return h('div', { class: 'tela' }, cabeca('Calendário', 'O seu Instagram'), semProjetoInstagram(d));
   }
   const somar = (dias) => {
     const [a, m, d] = s.inicio.split('-').map(Number);
     return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
   };
   const ir = (dia) => { diaDoCalendario = dia; recarregar(); };
-  const anterior = h('button', { class: 'botao secundario', title: 'Semana anterior' }, icone('esquerda'));
-  anterior.addEventListener('click', () => ir(somar(-7)));
-  const proxima = h('button', { class: 'botao secundario', title: 'Próxima semana' }, icone('direita'));
-  proxima.addEventListener('click', () => ir(somar(7)));
-  const hoje = h('button', { class: 'botao secundario' }, 'Hoje');
-  hoje.addEventListener('click', () => ir(null));
+  const passo = (rotulo, desenho, dias) => h('button', { class: 'botao secundario', title: rotulo, 'aria-label': rotulo, onclick: () => ir(somar(dias)) }, icone(desenho));
 
-  const cartao = (post, k) => {
-    const c = h('div', { class: 'ficha-cliente post-calendario', style: { '--i': k }, draggable: true, onclick: () => abrirDemanda(s.projetoId, post.id) },
-      h('strong', {}, post.titulo),
-      h('small', {}, [post.dia ? post.hora : null, post.formatos.map((f) => FORMATOS[f] || f).join(' + ')].filter(Boolean).join(' · ')),
-      h('div', { class: 'etiquetas-post' },
-        post.redes.map((r) => h('span', { class: `etiqueta ${post.postado[r] ? 'verde' : ''}` }, `${r === 'instagram' ? 'IG' : r}${post.postado[r] ? ' ✓' : ''}`)),
-        post.avisos.length ? h('span', { class: 'etiqueta alerta', title: post.avisos.map((a) => a.aviso).join('; ') }, 'falta legenda') : null));
+  const cartao = (post) => {
+    const falta = post.avisos.length ? (post.avisos.some((a) => /falta/.test(a.aviso)) ? 'falta legenda' : 'legenda longa demais') : '';
+    const atrasado = !post.postadoEmTodas && Boolean(post.dia) && post.dia < s.hoje;
+    const feitas = post.redes.filter((r) => post.postado[r]).map((r) => REDES_DO_POST[r] || r);
+    const estado = post.postadoEmTodas ? 'postado' : [atrasado ? 'passou do dia' : '', feitas.length ? `já no ${feitas.join(' e ')}` : '', falta].filter(Boolean).join(', ');
+    const cor = post.postadoEmTodas ? 'pronta' : atrasado ? 'atrasada' : falta ? 'fila' : '';
+    const c = h('button', { class: 'post-calendario', draggable: true, onclick: () => abrirPost(s.projetoId, post.id) },
+      h('span', { class: `situacao ${cor}`, 'aria-hidden': 'true' }, h('i', {})),
+      h('span', {},
+        h('strong', {}, post.titulo),
+        h('small', {}, maiuscula([post.dia ? post.hora : '', post.formatos.map((f) => (FORMATOS[f] || f).replace(/^./, (c) => c.toLowerCase())).join(' e ')].filter(Boolean).join(', '))),
+        post.redes.length > 1 ? h('small', {}, post.redes.map((r) => REDES_DO_POST[r] || r).join(', ')) : null,
+        estado ? h('small', {}, maiuscula(estado)) : null));
     c.addEventListener('dragstart', (e) => {
       e.dataTransfer.setData('text/plain', post.id);
       e.dataTransfer.effectAllowed = 'move';
     });
     return c;
   };
-  // Soltar aqui move a peça para o dia da coluna; a coluna "Sem data" solta com dia nulo.
+  // Soltar aqui move o post para o dia da coluna; a faixa "Sem data" solta com dia nulo.
   const soltavel = (coluna, dia) => {
     coluna.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; coluna.classList.add('alvo'); });
-    coluna.addEventListener('dragleave', () => coluna.classList.remove('alvo'));
+    coluna.addEventListener('dragleave', (e) => { if (!coluna.contains(e.relatedTarget)) coluna.classList.remove('alvo'); });
     coluna.addEventListener('drop', (e) => {
       e.preventDefault();
       coluna.classList.remove('alvo');
       const id = e.dataTransfer.getData('text/plain');
       if (!id) return;
-      executar(null, () => chamar('calendarioMover', { id, dia }), dia ? `Para ${dataCurta(dia)}` : 'Sem data').then((r) => r && recarregar());
+      executar(null, () => chamar('calendarioMover', { id, dia }), dia ? `Para ${diaEMes(dia)}` : 'Sem data').then((r) => r && recarregar());
     });
     return coluna;
   };
 
-  const colunas = s.dias.map((d, i) => soltavel(h('div', { class: `coluna dia-calendario${d.dia === s.hoje ? ' hoje' : ''}`, style: { '--i': i } },
-    h('h3', {}, `${NOMES_DOS_DIAS[i]} ${dataCurta(d.dia)}`, h('span', {}, d.posts.length || '')),
+  const colunas = s.dias.map((d, i) => soltavel(h('div', { class: `dia-calendario${d.dia === s.hoje ? ' hoje' : ''}` },
+    h('h2', { 'aria-current': d.dia === s.hoje ? 'date' : null }, `${NOMES_DOS_DIAS[i]} ${diaEMes(d.dia)}`),
     d.posts.map(cartao)), d.dia));
-  const semData = soltavel(h('div', { class: 'coluna dia-calendario', style: { '--i': 7 } },
-    h('h3', {}, 'Sem data', h('span', {}, s.semData.length || '')),
+  const semData = soltavel(h('div', { class: 'sem-data' },
+    s.semData.length ? null : h('p', { class: 'sub' }, 'Solte um post aqui para tirar a data dele.'),
     s.semData.map(cartao)), null);
 
-  return h('div', { class: 'tela' },
-    cabeca('Calendário', `O seu Instagram · ${dataCurta(s.inicio)} a ${dataCurta(s.fim)} · arraste a peça para outro dia`, [anterior, hoje, proxima]),
-    MARCA_DO_APP.recursos.geradorDeArtes ? faixaDasArtes(s) : null,
-    s.atrasados.length
-      ? h('div', { class: 'caixa', style: { 'margin-bottom': '14px' } },
-          h('strong', {}, `${s.atrasados.length} ${s.atrasados.length === 1 ? 'post atrasado' : 'posts atrasados'}`),
-          h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, s.atrasados.map((p) => {
-            const b = h('button', { class: 'botao pequeno secundario' }, `${dataCurta(p.dia)} · ${p.titulo}`);
-            b.addEventListener('click', () => abrirDemanda(s.projetoId, p.id));
-            return b;
-          })))
-      : null,
-    h('div', { class: 'quadro calendario-semana' }, colunas, semData));
-}
-
-function faixaDasArtes(s) {
-  const caixa = h('div', { class: 'caixa faixa-artes', style: { 'margin-bottom': '14px' } });
-  const pecas = [...s.dias.flatMap((d) => d.posts), ...s.semData, ...s.atrasados];
-  const desenhar = () => chamar('calendarioArtes', {}).then((a) => {
-    if (!a) return;
-    if (!a.posts) {
-      const criar = h('button', { class: 'botao pequeno' }, icone('mais'), 'Criar a pasta "Posts"');
-      criar.addEventListener('click', () => executar(criar, () => chamar('calendarioCriarPosts', {}), 'Pasta criada').then((instrucao) => {
-        if (instrucao) avisoComAcao(instrucao, 'Copiar o link', () => chamar('copiar', { texto: instrucao.split(': ').pop() }));
-        desenhar();
-      }));
-      caixa.replaceChildren(h('strong', {}, 'Artes do AngeloIA'),
-        h('p', { class: 'dica', style: { margin: '4px 0 8px' } }, 'Falta a pasta "Posts", onde o AngeloIA grava a arte. Ela nasce em "2. Criativos" da sua marca, ao lado do Conteúdo Feed.'), criar);
-      return;
+  let vazio = null;
+  if (!s.semData.length && !s.atrasados.length && s.dias.every((d) => !d.posts.length)) {
+    const projeto = (await chamar('projetos', { status: null })).lista.find((p) => p.id === s.projetoId);
+    if (projeto && !projeto.demandas.length) {
+      vazio = nada('parado', 'Nenhum post ainda.', 'Crie o primeiro no projeto do seu Instagram. Com data, ele aparece nesta semana.', h('button', { class: 'botao', onclick: () => abrirProjeto(s.projetoId) }, 'Abrir o projeto'));
     }
-    const buscar = h('button', { class: 'botao pequeno secundario' }, icone('refazer'), 'Buscar artes');
-    buscar.addEventListener('click', () => executar(buscar, () => chamar('calendarioBuscarArtes', {}), (r) => `${r.novas.length} novas`).then(() => desenhar()));
-    const copiarLink = a.espaco ? h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Link para o AngeloIA') : null;
-    if (copiarLink) copiarLink.addEventListener('click', () => executar(copiarLink, () => chamar('copiar', { texto: a.espaco.url }), 'Copiado — cole em Editar espaços → seu espaço → Drive'));
-    const linhas = a.sugestoes.map((x) => {
-      const escolha = h('select', {}, h('option', { value: '' }, x.demandaId ? '' : 'escolha a peça…'),
-        pecas.map((p) => h('option', { value: p.id, selected: p.id === x.demandaId }, `${p.dia ? `${dataCurta(p.dia)} · ` : ''}${p.titulo}`)));
-      const juntar = h('button', { class: 'botao pequeno' }, icone('check'), 'Juntar');
-      juntar.addEventListener('click', () => executar(juntar, () => chamar('calendarioJuntar', { pastaId: x.pastaId, demandaId: escolha.value || null }), 'Arte na peça').then((r) => r && recarregar()));
-      const dispensar = h('button', { class: 'botao pequeno secundario' }, 'Dispensar');
-      dispensar.addEventListener('click', () => executar(dispensar, () => chamar('calendarioDispensar', { pastaId: x.pastaId }), 'Dispensada').then(() => desenhar()));
-      const ver = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Ver');
-      ver.addEventListener('click', () => chamar('abrirLink', { url: x.link }));
-      return h('li', {},
-        h('strong', {}, `${dataCurta(x.data)} · ${x.titulo}`),
-        h('small', {}, `${x.arquivos.length} ${x.arquivos.length === 1 ? 'arquivo' : 'arquivos'} · ${x.via === 'origem' ? 'casou pelo id' : x.via ? 'casou por data e título' : 'sem par'}`),
-        h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, escolha, juntar, ver, dispensar));
-    });
-    caixa.replaceChildren(...[
-      h('div', { class: 'botoes' }, h('strong', { style: { 'margin-right': 'auto' } }, `Artes do AngeloIA${a.sugestoes.length ? ` (${a.sugestoes.length})` : ''}`), buscar, copiarLink),
-      linhas.length ? h('ul', { class: 'historico', style: { 'margin-top': '8px' } }, linhas) : h('p', { class: 'dica', style: { margin: '6px 0 0' } }, 'Nenhuma arte esperando. O app olha a "Posts" sozinho, de 10 em 10 minutos.'),
-    ].filter(Boolean));
-  }).catch((erro) => caixa.replaceChildren(h('p', { class: 'dica' }, erro.message)));
-  void desenhar();
-  return caixa;
+  }
+
+  return h('div', { class: 'tela' },
+    cabeca('Calendário', `${diaEMes(s.inicio)} a ${diaEMes(s.fim)}`, [
+      MARCA_DO_APP.recursos.geradorDeArtes ? artesProntas(s) : null,
+      passo('Semana anterior', 'esquerda', -7),
+      h('button', { class: 'botao secundario', onclick: () => ir(null) }, 'Hoje'),
+      passo('Próxima semana', 'direita', 7),
+    ]),
+    s.atrasados.length ? faixaDosAtrasados(s) : null,
+    vazio || [
+      h('div', { class: 'semana-de-posts' }, colunas),
+      grupo('Sem data', semData, { conta: String(s.semData.length) }),
+      h('p', { class: 'sub' }, 'Arraste um post para outro dia, ou abra e troque a data.'),
+    ]);
 }
 
-function secaoPostar(projetoId, dem) {
-  const caixa = h('section', { class: 'secao-gaveta', style: { '--i': 2 } }, h('h3', {}, 'Postar'));
+function faixaDosAtrasados(s) {
+  const n = s.atrasados.length;
+  const botoes = h('div', { class: 'botoes' });
+  const desenhar = (quais) => botoes.replaceChildren(...quais.map((p) =>
+    h('button', { class: 'botao pequeno secundario', title: `Era para ${diaEMes(p.dia)}`, onclick: () => abrirPost(s.projetoId, p.id) }, h('span', { class: 'corta' }, p.titulo))));
+  desenhar(s.atrasados.slice(0, ATRASADOS_A_VISTA));
+  if (n > ATRASADOS_A_VISTA) botoes.append(h('button', { class: 'link-suave', onclick: () => desenhar(s.atrasados) }, `Mostrar mais ${n - ATRASADOS_A_VISTA}`));
+  return h('div', { class: 'faixa-aviso atrasados' }, situacao('atrasada', `${n} ${n === 1 ? 'post passou' : 'posts passaram'} do dia`), botoes);
+}
+
+/** O botão do alto do Calendário e a gaveta do que o Biel gravou na pasta "Posts". */
+function artesProntas(s) {
+  const conta = h('b', {});
+  const miolo = h('div', {});
+  const pe = h('div', { class: 'botoes' });
+  const contar_ = (a) => { conta.textContent = a.sugestoes.length || ''; };
+
+  const semPasta = () => {
+    const criar = h('button', { class: 'botao' }, icone('mais'), 'Criar a pasta "Posts"');
+    criar.addEventListener('click', () => executar(criar, () => chamar('calendarioCriarPosts', {}).catch((erro) => {
+      throw new Error(/google conectar/.test(erro.message) ? 'Conecte o Google em Ajustes, com permissão para criar pastas.' : erro.message);
+    }), 'Pasta criada').then((r) => r && desenhar()));
+    pe.replaceChildren(criar);
+    miolo.replaceChildren(h('p', {}, 'Falta a pasta "Posts" no seu Google Drive. É nela que o Biel guarda a arte pronta, e ela nasce dentro de "2. Criativos".'));
+  };
+
+  const arte = (x, posts) => {
+    const escolha = h('select', { 'aria-label': `Post da arte ${x.titulo}` }, h('option', { value: '' }, 'escolha o post'),
+      posts.map((p) => h('option', { value: p.id, selected: p.id === x.demandaId }, `${p.prazo ? `${diaEMes(p.prazo)}, ` : ''}${p.titulo}`)));
+    const juntar = h('button', { class: 'botao' }, icone('check'), 'Juntar');
+    juntar.addEventListener('click', () => {
+      if (!escolha.value) return aviso('Escolha o post desta arte.', 'erro');
+      executar(juntar, () => chamar('calendarioJuntar', { pastaId: x.pastaId, demandaId: escolha.value }), 'Arte guardada no post').then((r) => { if (r) { recarregar(); desenhar(); } });
+    });
+    const dispensar = h('button', { class: 'botao secundario' }, 'Dispensar');
+    dispensar.addEventListener('click', () => executar(dispensar, () => chamar('calendarioDispensar', { pastaId: x.pastaId }), 'Arte dispensada').then((r) => { if (r) { recarregar(); desenhar(); } }));
+    const ver = h('button', { class: 'botao secundario' }, icone('abrir'), 'Ver');
+    ver.addEventListener('click', () => chamar('abrirLink', { url: x.link }));
+    const como = { origem: 'É a arte deste post.', 'data-titulo': 'Achei pela data e pelo título. Confira.' }[x.via] || 'Não achei o post dela. Escolha na lista.';
+    return h('div', { class: 'caixa' },
+      h('strong', {}, x.titulo),
+      h('small', { class: 'sub' }, `${diaEMes(x.data)}, ${x.arquivos.length} ${x.arquivos.length === 1 ? 'arquivo' : 'arquivos'}`),
+      h('label', { class: 'campo', style: { margin: '10px 0 4px' } }, 'Para o post', escolha),
+      h('small', { class: 'sub' }, como),
+      h('div', { class: 'botoes', style: { 'margin-top': '10px' } }, juntar, ver, dispensar));
+  };
+
+  const desenhar = async () => {
+    try {
+      const [a, d] = await Promise.all([chamar('calendarioArtes', {}), chamar('projetos', { status: null })]);
+      contar_(a);
+      if (!a.posts) return semPasta();
+      const posts = d.lista.find((p) => p.id === s.projetoId).demandas.slice().sort((x, y) => (x.prazo || '9').localeCompare(y.prazo || '9'));
+      const buscar = h('button', { class: `botao ${a.sugestoes.length ? 'secundario' : ''}` }, icone('refazer'), 'Buscar artes');
+      buscar.addEventListener('click', () => executar(buscar, () => chamar('calendarioBuscarArtes', {}), (r) => (r.novas.length ? `${r.novas.length} ${r.novas.length === 1 ? 'arte nova' : 'artes novas'}` : 'Nenhuma arte nova')).then((r) => { if (r) { recarregar(); desenhar(); } }));
+      const copiar = a.espaco ? h('button', { class: 'botao secundario' }, icone('copiar'), 'Copiar o link da pasta') : null;
+      if (copiar) copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: a.espaco.url }), 'Link copiado'));
+      pe.replaceChildren(...[copiar, buscar].filter(Boolean));
+      miolo.replaceChildren(...[
+        ...(a.sugestoes.length ? a.sugestoes.map((x) => arte(x, posts)) : [h('p', {}, 'Nenhuma arte esperando. O app olha a pasta sozinho, de 10 em 10 minutos.')]),
+        copiar ? h('p', { class: 'sub', style: { 'margin-top': '14px' } }, 'No Biel, abra "Editar espaços", escolha um espaço seu e cole o link em "Link da pasta do Drive". Do espaço Principal a arte não volta.') : null,
+      ].filter(Boolean));
+    } catch (erro) {
+      miolo.replaceChildren(h('p', {}, erro.message));
+    }
+  };
+
+  chamar('calendarioArtes', {}).then(contar_).catch(() => null);
+  return h('button', {
+    class: 'botao secundario botao-com-conta',
+    onclick: () => {
+      abrirGaveta({ rotulo: 'Calendário', titulo: 'Artes prontas', subtitulo: 'O que o Biel gravou na pasta "Posts".', miolo, pe });
+      void desenhar();
+    },
+  }, 'Artes prontas', conta);
+}
+
+/** A gaveta rápida do post. O que é de tarefa (etapa, quem faz, versões) fica na ficha inteira. */
+async function abrirPost(projetoId, demandaId) {
+  const d = await chamar('projetos', { status: null });
+  const p = d.lista.find((x) => x.id === projetoId);
+  const dem = p && p.demandas.find((x) => x.id === demandaId);
+  if (!dem) return;
+  const postar = secaoPostar(projetoId, dem, { comDia: true });
+  const roteiro = [dem.descricao, dem.textoArte].map((t) => String(t || '').trim()).filter(Boolean).join('\n\n');
+  const copiar = h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar tudo');
+  copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: roteiro }), 'Texto copiado'));
+  abrirGaveta({
+    rotulo: 'Post do Instagram',
+    titulo: dem.titulo,
+    subtitulo: formatosDe(dem),
+    miolo: [
+      postar,
+      roteiro ? abreEFecha('Texto do post', [h('p', { class: 'resposta-texto' }, roteiro), h('div', { class: 'botoes', style: { margin: '10px 0 14px' } }, copiar)]) : null,
+    ],
+    pe: h('button', { class: 'botao secundario', onclick: () => abrirDemanda(projetoId, demandaId) }, 'Abrir a tarefa do post'),
+    aoVoltar: postar.redesenhar,
+  });
+}
+
+/** Dia, hora, artes e a legenda de cada rede. É a gaveta do post e uma seção da ficha da tarefa. */
+function secaoPostar(projetoId, dem, { comDia = false } = {}) {
+  const caixa = h('section', { class: 'secao-gaveta postar' });
+  /** O que foi digitado e ainda não foi salvo: marcar uma rede não pode apagar a legenda da outra. */
+  const digitado = {};
+  const noCalendario = () => { if (telaAtual === 'calendario') recarregar(); };
+  // O campo de data avisa a cada tecla; só vale quando a pessoa para.
+  const quandoParar = (campo, gravar) => {
+    let espera = null;
+    let gravado = campo.value;
+    campo.addEventListener('change', () => {
+      clearTimeout(espera);
+      espera = setTimeout(() => {
+        if (campo.value === gravado) return;
+        const antes = gravado;
+        gravado = campo.value;
+        gravar(campo.value).then((r) => { if (r === undefined) gravado = antes; else noCalendario(); });
+      }, 500);
+    });
+  };
   const desenhar = () => chamar('calendarioPost', { id: dem.id }).then((post) => {
     if (!post) return;
     const hora = h('input', { type: 'time', value: post.hora });
-    hora.addEventListener('change', () => executar(null, () => chamar('calendarioHora', { id: dem.id, hora: hora.value }), `Às ${hora.value}`));
+    quandoParar(hora, (v) => executar(null, () => chamar('calendarioHora', { id: dem.id, hora: v }), `Às ${v}`));
+    const dia = comDia ? h('input', { type: 'date', value: post.dia || '', min: '2000-01-01' }) : null;
+    if (dia) quandoParar(dia, async (v) => (v && v < '2000' ? undefined : executar(null, () => chamar('calendarioMover', { id: dem.id, dia: v || null }), v ? `Para ${diaEMes(v)}` : 'Sem data')));
     const porRede = post.redes.map((rede) => {
-      const texto = h('textarea', { rows: 5, placeholder: `a legenda para o ${rede === 'instagram' ? 'Instagram' : rede}` }, post.legendas[rede] || '');
-      const aviso = post.avisos.find((a) => a.rede === rede);
-      const salvar = h('button', { class: 'botao pequeno' }, 'Salvar legenda');
-      salvar.addEventListener('click', () => executar(salvar, () => chamar('calendarioLegenda', { id: dem.id, rede, texto: texto.value }), 'Legenda salva').then(() => desenhar()));
-      const copiar = h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar legenda');
-      copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: texto.value }), 'Legenda copiada — cole na rede'));
+      const nome = REDES_DO_POST[rede] || rede;
+      const texto = h('textarea', { rows: 5, placeholder: `A legenda do ${nome}` }, post.legendas[rede] || '');
+      const rascunho = ligarRascunho(`legenda:${dem.id}:${rede}`, { texto });
+      if (rede in digitado) texto.value = digitado[rede];
+      texto.addEventListener('input', () => { digitado[rede] = texto.value; });
+      const problema = post.avisos.find((a) => a.rede === rede);
+      const salvar = h('button', { class: 'botao pequeno secundario' }, 'Salvar legenda');
+      salvar.addEventListener('click', () => executar(salvar, () => chamar('calendarioLegenda', { id: dem.id, rede, texto: texto.value }), 'Legenda salva').then((r) => {
+        if (!r) return;
+        delete digitado[rede];
+        rascunho.limpar();
+        noCalendario();
+        return desenhar();
+      }));
+      const copiar = h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar');
+      copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: texto.value }), 'Legenda copiada. Cole na rede.'));
       const feito = post.postado[rede];
-      const marcar = h('button', { class: `botao pequeno ${feito ? 'secundario' : ''}` }, icone('check'), feito ? `Postado ${quando(feito)} — desfazer` : 'Marcar postado');
-      marcar.addEventListener('click', () => executar(marcar, () => chamar('calendarioPostado', { id: dem.id, rede, desfazer: Boolean(feito) }), feito ? 'Desmarcado' : 'Marcado como postado').then(() => desenhar()));
-      return h('div', { class: 'caixa', style: { 'margin-bottom': '10px' } },
-        h('label', { class: 'campo' }, rede === 'instagram' ? 'Instagram' : rede, texto),
-        aviso ? h('div', { class: 'dica', style: { margin: '4px 0 0' } }, `⚠ ${aviso.aviso}`) : null,
-        h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, salvar, copiar, marcar));
+      const marcar = h('button', { class: 'botao pequeno secundario' }, feito ? null : icone('check'), feito ? 'Desfazer o postado' : 'Marcar como postado');
+      marcar.addEventListener('click', () => executar(marcar, () => chamar('calendarioPostado', { id: dem.id, rede, desfazer: Boolean(feito) }), feito ? 'Desmarcado' : 'Marcado como postado').then((r) => {
+        if (!r) return;
+        noCalendario();
+        return desenhar();
+      }));
+      return h('div', { class: 'rede-do-post' },
+        h('h3', {}, nome, feito ? situacao('pronta', `Postado em ${quando(feito)}`) : null),
+        h('label', { class: 'campo' }, 'Legenda', texto),
+        problema ? h('p', { class: 'sub' }, `${maiuscula(problema.aviso)}.`) : null,
+        avisoDeRascunho(rascunho),
+        h('div', { class: 'botoes' }, salvar, copiar, marcar));
     });
-    const artesDaPeca = dem.artes && dem.artes.link ? h('button', { class: 'botao pequeno secundario' }, icone('abrir'), `As artes (${dem.artes.arquivos.length})`) : null;
+    const n = dem.artes && dem.artes.link ? dem.artes.arquivos.length : 0;
+    const artesDaPeca = n ? h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir no Drive') : null;
     if (artesDaPeca) artesDaPeca.addEventListener('click', () => chamar('abrirLink', { url: dem.artes.link }));
     caixa.replaceChildren(...[
-      h('h3', {}, 'Postar'),
-      h('div', { class: 'linha-campos', style: { 'margin-bottom': '10px' } }, h('label', { class: 'campo' }, 'Hora', hora), artesDaPeca),
+      comDia ? null : h('h3', {}, 'Postar'),
+      h('div', { class: 'linha-campos' }, dia ? h('label', { class: 'campo' }, 'Dia', dia) : null, h('label', { class: 'campo' }, 'Hora', hora)),
+      artesDaPeca ? h('div', { class: 'artes-do-post' }, h('span', {}, h('strong', {}, `${n} ${n === 1 ? 'arte pronta' : 'artes prontas'}`), h('small', { class: 'sub' }, 'Do Biel')), artesDaPeca) : null,
       ...porRede,
     ].filter(Boolean));
   }).catch((erro) => caixa.append(h('p', { class: 'dica' }, erro.message)));
+  caixa.redesenhar = desenhar;
   void desenhar();
   return caixa;
 }
@@ -3201,31 +3330,29 @@ async function abrirDemanda(projetoId, demandaId) {
   });
 }
 
-function espacoNoAngeloIA(clienteId, m) {
-  const caixa = h('div', { class: 'espaco-angeloia', style: { 'margin-top': '8px' } });
-  let slugAgora = m.angeloia || '';
-  const desenhar = () => chamar('angeloiaEstado', {}).then((st) => {
+function espacoNoBiel(clienteId, m, rotulo = 'Espaço no Biel') {
+  const caixa = h('div', { class: 'espaco-biel', style: { 'margin-top': '8px' } });
+  const desenhar = () => chamar('bielEstado', {}).then((st) => {
     if (!st) return;
+    const meu = st.espacos.find((e) => e.marcaId === m.id && e.clienteId === clienteId);
     const escolha = h('select', {},
-      h('option', { value: '' }, 'não vai para o AngeloIA'),
-      Object.entries(st.nomes).map(([slug, nome]) => h('option', { value: slug, selected: slugAgora === slug }, nome)));
+      h('option', { value: '' }, Object.keys(st.nomes).length ? 'não vai para o Biel' : 'nenhum espaço cadastrado'),
+      Object.entries(st.nomes).map(([slug, nome]) => h('option', { value: slug, selected: Boolean(meu) && meu.slug === slug }, nome)));
     // Escolheu o espaço: grava, publica na hora (é quando a pasta nasce) e redesenha só esta caixa.
     escolha.addEventListener('change', () =>
       executar(null, async () => {
-        await chamar('angeloiaEspaco', { clienteId, marcaId: m.id, slug: escolha.value });
-        slugAgora = escolha.value;
-        return chamar('angeloiaPublicar', {});
-      }, slugAgora ? `${m.nome} publica no AngeloIA` : `${m.nome} saiu do AngeloIA`).then(() => desenhar()));
-    const meu = st.espacos.find((e) => e.marcaId === m.id && e.clienteId === clienteId);
+        await chamar('bielEspaco', { clienteId, marcaId: m.id, slug: escolha.value });
+        return chamar('bielPublicar', {});
+      }, () => (escolha.value ? `${m.nome} vai para o Biel` : `${m.nome} saiu do Biel`)).then(() => desenhar()));
     const copiar = meu && meu.pasta ? h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar o link da pasta') : null;
-    if (copiar) copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: meu.pasta.url }), 'Link copiado — cole no AngeloIA, em "Editar espaços"'));
+    if (copiar) copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: meu.pasta.url }), 'Link copiado. No Biel, cole em "Pasta de demandas do Cadu"'));
     const publicar = meu ? h('button', { class: 'botao pequeno secundario' }, icone('refazer'), 'Publicar agora') : null;
     if (publicar) publicar.addEventListener('click', () =>
-      executar(publicar, () => chamar('angeloiaPublicar', {}), (r) => (r ? `${r.gravados.length} gravadas · ${r.iguais} iguais · ${r.tirados.length} tiradas` : 'Nada a publicar')).then(() => desenhar()));
+      executar(publicar, () => chamar('bielPublicar', {}), (r) => (r ? `${r.gravados.length} gravadas · ${r.iguais} iguais · ${r.tirados.length} tiradas` : 'Nada a publicar')).then(() => desenhar()));
     caixa.replaceChildren(...[
-      h('label', { class: 'campo' }, 'Espaço no AngeloIA', escolha),
+      h('label', { class: 'campo' }, rotulo, escolha),
       copiar || publicar ? h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, copiar, publicar) : null,
-      meu && meu.pasta ? h('small', { class: 'dica' }, 'A pasta é da conta Google deste app. No AngeloIA, entre com a mesma conta — ou compartilhe a pasta com a conta de lá.') : null,
+      meu && meu.pasta ? h('p', { class: 'dica', style: { margin: '8px 0 12px' } }, 'A pasta é da conta do Google deste app. Entre no Biel com a mesma conta, ou compartilhe a pasta com a conta de lá.') : null,
     ].filter(Boolean));
   });
   void desenhar();

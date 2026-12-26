@@ -126,7 +126,7 @@ fs.writeFileSync(path.join(destinoApp, 'assets', 'icone.ico'), Buffer.concat([ca
 fs.writeFileSync(
   path.join(alvo, 'LEIA-ME.txt'),
   [
-    'App de Design, no Windows',
+    'Cadu, no Windows',
     '',
     '1. Extraia esta pasta para C:\\Users\\<você>\\AppData\\Local\\Programs\\design-local-first',
     '   (ou qualquer lugar fixo — não rode de dentro do zip).',

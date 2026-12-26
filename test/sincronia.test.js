@@ -175,7 +175,7 @@ test('8.1 AC6: vitrine, landing, blocos e motor vindos de um PC antigo não volt
   // O Mac (versão nova) pôs um site no portfólio.
   em('mac');
   const b = store.carregar();
-  b.portfolio = [...(b.portfolio || []), { id: 'marcaazul-links', tipo: 'site', nome: 'Marca Azul', url: 'https://www.marcaazul.com.br/links/', imagens: ['img/portfolio/marcaazul-links.png'], texto: [], links: [], ativo: true }];
+  b.portfolio = [...(b.portfolio || []), { id: 'marcaazul-links', tipo: 'site', nome: 'Marca Azul', url: 'https://www.marcaazul.example/links/', imagens: ['img/portfolio/marcaazul-links.png'], texto: [], links: [], ativo: true }];
   store.salvar(b);
   const doMac = await ciclo('mac', 8001);
   assert.ok(!doMac.erro, 'o sync não quebra');
@@ -185,7 +185,7 @@ test('8.1 AC6: vitrine, landing, blocos e motor vindos de um PC antigo não volt
 
   await ciclo('pc', 8002);
   const pc = store.carregar();
-  assert.deepEqual(pc.portfolio.find((x) => x.id === 'marcaazul-links').url, 'https://www.marcaazul.com.br/links/', 'o item migrado chega ao PC');
+  assert.deepEqual(pc.portfolio.find((x) => x.id === 'marcaazul-links').url, 'https://www.marcaazul.example/links/', 'o item migrado chega ao PC');
   for (const k of ['vitrine', 'landings', 'blocos', 'motor', 'sites']) assert.equal(pc[k], undefined, `${k} não chegou ao PC`);
 });
 

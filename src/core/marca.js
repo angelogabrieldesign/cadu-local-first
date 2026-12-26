@@ -44,7 +44,7 @@ const VAZIA = {
   },
   /** O que fala com outros programas: desligado até você ligar. */
   recursos: { geradorDeArtes: false },
-  /** Espaços do gerador de artes: `{ "slug-do-espaco": "Nome que aparece" }`. */
+  /** Espaços do Biel, o gerador de artes: `{ "slug-do-espaco": "Nome que aparece" }`. */
   espacos: {},
   /** Domínios de e-mail (empresa, cliente) em que o app nunca deve publicar por engano. */
   contasBloqueadas: [],

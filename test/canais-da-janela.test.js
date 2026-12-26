@@ -45,9 +45,17 @@ const ANTES = [
 ];
 
 /** canal → por que a janela não o chama mais. */
-const SAIRAM = {};
+const SAIRAM = {
+  angeloiaEspaco: 'o gerador de artes agora se chama Biel: virou bielEspaco',
+  angeloiaEstado: 'o gerador de artes agora se chama Biel: virou bielEstado',
+  angeloiaPublicar: 'o gerador de artes agora se chama Biel: virou bielPublicar',
+};
 /** canal → por que a janela passou a chamá-lo. */
-const ENTRARAM = {};
+const ENTRARAM = {
+  bielEspaco: 'o angeloiaEspaco com o nome novo',
+  bielEstado: 'o angeloiaEstado com o nome novo',
+  bielPublicar: 'o angeloiaPublicar com o nome novo',
+};
 
 function chamados(fonte) {
   const semComentario = fonte.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

@@ -1,6 +1,6 @@
 # Instruções para a IA
 
-Este é o **App de Design local-first**: propostas, clientes, briefings e projetos, só no computador
+Este é o **Cadu**, um app de design local-first: propostas, clientes, briefings e projetos, só no computador
 de quem usa. Antes de qualquer coisa, leia o **[GUIA-DA-IA.md](GUIA-DA-IA.md)** inteiro e siga-o.
 
 O resumo das regras, que valem sempre:

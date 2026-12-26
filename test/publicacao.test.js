@@ -14,7 +14,7 @@ const assert = require('node:assert');
 const propostas = require('../src/core/propostas');
 const publicacao = require('../src/core/publicacao');
 
-const MARCA = { nome: 'Estúdio Exemplo', whatsapp: '71988887777', urlBase: 'https://propostas.exemplo.dev/' };
+const MARCA = { nome: 'Estúdio Exemplo', whatsapp: '71988887777', urlBase: 'https://propostas.estudio.example/' };
 const nova = () =>
   propostas.criar({}, { cliente: 'Igor', contato: '(71) 91234-5678', marcados: [{ id: 'logo' }], extras: [{ nome: 'Cartão', valor: 100 }], em: '2026-09-16' });
 
@@ -81,7 +81,7 @@ test('o payload leva as seções: o que tirar, as personalizadas e as narrativas
 });
 
 test('link sem barra dobrada', () => {
-  assert.strictEqual(publicacao.link(MARCA, 'abc'), 'https://propostas.exemplo.dev/p/abc');
+  assert.strictEqual(publicacao.link(MARCA, 'abc'), 'https://propostas.estudio.example/p/abc');
 });
 
 test('o payload leva a recorrência da opção, e o adicional a consultar sem valor', () => {

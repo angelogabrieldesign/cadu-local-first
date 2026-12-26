@@ -22,7 +22,7 @@ test('tipo de link: projeto e perfil do Behance, post e reel do Instagram; o res
   assert.strictEqual(importar.tipoDeLink('https://www.instagram.com/p/DAbc_12-x/?igsh=abc'), 'instagram-post');
   assert.strictEqual(importar.tipoDeLink('https://www.instagram.com/reel/DAbc12x/'), 'instagram-post');
   assert.strictEqual(importar.tipoDeLink('https://www.instagram.com/estudioexemplo/'), null, 'perfil do Instagram não lista posts sem login');
-  assert.strictEqual(importar.tipoDeLink('https://evil.com/gallery/200000001/x'), null);
+  assert.strictEqual(importar.tipoDeLink('https://malicioso.example/gallery/200000001/x'), null);
   assert.strictEqual(importar.tipoDeLink('não é link'), null);
 });
 

@@ -28,7 +28,7 @@ test('pedidoDe: só https, e o id vira o nome do arquivo', () => {
   assert.deepEqual(retratos.pedidoDe({ id: 'feira', url: 'https://feiraexemplo.example' }), { url: 'https://feiraexemplo.example/', nome: 'url-feira.png' });
   assert.throws(() => retratos.pedidoDe({ id: 'feira', url: 'http://feiraexemplo.example' }), /só aceita https/);
   assert.throws(() => retratos.pedidoDe({ id: 'feira', url: 'nada' }), /não é um endereço/);
-  assert.throws(() => retratos.pedidoDe({ id: '../fora', url: 'https://x.com' }), /não serve como id/);
+  assert.throws(() => retratos.pedidoDe({ id: '../fora', url: 'https://x.example' }), /não serve como id/);
 });
 
 test('comPrazo: resolve antes do prazo e estoura depois dele, com erro próprio', { timeout: 2000 }, async () => {
@@ -184,8 +184,8 @@ test('obter: tira na primeira vez, não refaz à toa; refaz a pedido, se o arqui
     fs.rmSync(path.join(dir, 'url-feira.png'));
     assert.equal((await chamar()).refeito, true, 'o arquivo sumiu');
 
-    assert.equal((await chamar({ pedido: { url: 'https://outro.com.br' } })).refeito, true);
-    assert.equal(t.chamadas.at(-1), 'https://outro.com.br/');
+    assert.equal((await chamar({ pedido: { url: 'https://outro.example' } })).refeito, true);
+    assert.equal(t.chamadas.at(-1), 'https://outro.example/');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

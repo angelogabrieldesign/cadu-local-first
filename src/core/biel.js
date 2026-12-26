@@ -10,12 +10,23 @@ const clientes = require('./clientes');
 const drive = require('./drive');
 const google = require('./google');
 
-const CONTRATO = 'angeloia-demanda';
+// O Biel lê este nome e o antigo, "angeloia-demanda": quem ainda publica pela versão anterior continua valendo.
+const CONTRATO = 'biel-demanda';
 const VERSAO = 1;
 const PREFIXO = 'design-';
-const PASTA_RAIZ = 'AngeloIA · demandas do Design';
+const PASTA_RAIZ = 'Biel · demandas do Cadu';
+const PASTA_RAIZ_ANTIGA = 'AngeloIA · demandas do Design';
 
-/** Os espaços do seu gerador de artes, `{ slug: nome }`, configurados na marca. */
+/**
+ * O Biel já se chamou AngeloIA, e três coisas gravadas ficam com o nome antigo: a chave do espaço no cliente e
+ * na marca, `base.config.angeloia` (o id das pastas) e o arquivo local abaixo. A base é a mesma nos dois
+ * computadores e um deles pode estar na versão anterior: com outro nome, ele acharia que nada está ligado e
+ * mandaria para a lixeira as tarefas que o outro publicou.
+ */
+const CHAVE = 'angeloia';
+const ARQUIVO_LOCAL = 'angeloia-publicados.json';
+
+/** Os espaços do seu Biel, `{ slug: nome }`, configurados na marca. */
 const ESPACOS = MARCA.espacos;
 const SLUG_OK = /^[a-z0-9][a-z0-9-]{1,39}$/;
 
@@ -24,7 +35,7 @@ const TIPO_DO_FORMATO = [['carrossel', 'carrossel'], ['estatico', 'estatico'], [
 
 const STATUS_DA_ETAPA = { 'a-fazer': 'a fazer', ajustes: 'refazer', pronto: 'feita' };
 
-const ARQUIVO_LOCAL = 'angeloia-publicados.json';
+const pastasGuardadas = (base) => (base.config && base.config[CHAVE] && base.config[CHAVE].pastas) || {};
 
 function definirEspaco(base, clienteId, marcaId, slug) {
   const cliente = clientes.buscar(base, clienteId);
@@ -33,11 +44,11 @@ function definirEspaco(base, clienteId, marcaId, slug) {
   const alvo = marca || cliente;
   const s = slug === null || slug === undefined ? '' : String(slug).trim().toLowerCase();
   if (!s) {
-    delete alvo.angeloia;
+    delete alvo[CHAVE];
     return { nome: alvo.nome, slug: null };
   }
-  if (!SLUG_OK.test(s)) throw new Error(`espaço "${slug}" inválido — use o slug do AngeloIA (${Object.keys(ESPACOS).join(', ')})`);
-  alvo.angeloia = s;
+  if (!SLUG_OK.test(s)) throw new Error(`espaço "${slug}" inválido: use um dos espaços do Biel (${Object.keys(ESPACOS).join(', ')})`);
+  alvo[CHAVE] = s;
   return { nome: alvo.nome, slug: s };
 }
 
@@ -45,7 +56,7 @@ function espacoDoProjeto(base, projeto) {
   const cliente = (base.clientes || []).find((c) => c.id === projeto.clienteId);
   if (!cliente) return null;
   const marca = projeto.marcaId ? (cliente.marcas || []).find((m) => m.id === projeto.marcaId) : null;
-  const slug = marca ? marca.angeloia : cliente.angeloia;
+  const slug = (marca || cliente)[CHAVE];
   return slug ? { slug, nome: (marca || cliente).nome } : null;
 }
 
@@ -53,10 +64,10 @@ function espacoDoProjeto(base, projeto) {
 function espacos(base) {
   const lista = [];
   for (const c of base.clientes || []) {
-    if (c.angeloia) lista.push({ slug: c.angeloia, clienteId: c.id, marcaId: null, nome: c.nome });
-    for (const m of c.marcas || []) if (m.angeloia) lista.push({ slug: m.angeloia, clienteId: c.id, marcaId: m.id, nome: m.nome });
+    if (c[CHAVE]) lista.push({ slug: c[CHAVE], clienteId: c.id, marcaId: null, nome: c.nome });
+    for (const m of c.marcas || []) if (m[CHAVE]) lista.push({ slug: m[CHAVE], clienteId: c.id, marcaId: m.id, nome: m.nome });
   }
-  const pastas = (base.config && base.config.angeloia && base.config.angeloia.pastas) || {};
+  const pastas = pastasGuardadas(base);
   return lista.map((e) => ({ ...e, pasta: pastas[e.slug] || null }));
 }
 
@@ -157,11 +168,19 @@ function gravarLocal(diretorioDados, estado) {
 /** A pasta do espaço no Drive, criada por este app e guardada na base. */
 async function pastaDoEspaco(base, slug, { diretorioDados, buscar } = {}) {
   if (!base.config) base.config = {};
-  if (!base.config.angeloia) base.config.angeloia = {};
-  const guardadas = base.config.angeloia.pastas || (base.config.angeloia.pastas = {});
+  if (!base.config[CHAVE]) base.config[CHAVE] = {};
+  const guardadas = base.config[CHAVE].pastas || (base.config[CHAVE].pastas = {});
   if (guardadas[slug] && guardadas[slug].id) return guardadas[slug];
+  const nome = ESPACOS[slug] || slug;
+  // O outro computador, na versão anterior, pode ter criado a pasta e o id ainda não ter chegado aqui.
+  const antiga = await drive.acharPasta(diretorioDados, PASTA_RAIZ_ANTIGA, { paiId: 'root', buscar });
+  const achada = antiga && await drive.acharPasta(diretorioDados, nome, { paiId: antiga.id, buscar });
+  if (achada) {
+    guardadas[slug] = { id: achada.id, url: drive.linkDaPasta(achada.id) };
+    return guardadas[slug];
+  }
   const raiz = await drive.garantirPasta(diretorioDados, PASTA_RAIZ, { paiId: 'root', buscar });
-  const p = await drive.garantirPasta(diretorioDados, ESPACOS[slug] || slug, { paiId: raiz.id, buscar });
+  const p = await drive.garantirPasta(diretorioDados, nome, { paiId: raiz.id, buscar });
   guardadas[slug] = { id: p.id, url: p.url };
   return guardadas[slug];
 }
@@ -176,8 +195,7 @@ async function publicar(base, { diretorioDados, em = new Date().toISOString(), b
   const local = lerLocal(diretorioDados);
   const quero = desejados(base, { em });
   // espaço que perdeu todas as peças (ou foi desligado) ainda tem a pasta para limpar
-  const pastasGuardadas = (base.config && base.config.angeloia && base.config.angeloia.pastas) || {};
-  for (const slug of Object.keys(pastasGuardadas)) if (!quero.has(slug)) quero.set(slug, new Map());
+  for (const slug of Object.keys(pastasGuardadas(base))) if (!quero.has(slug)) quero.set(slug, new Map());
 
   for (const [slug, itens] of quero) {
     try {
