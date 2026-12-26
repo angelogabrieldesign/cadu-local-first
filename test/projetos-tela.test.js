@@ -129,7 +129,7 @@ test('o que o núcleo chama de demanda chega à tela como tarefa, menos o que é
   const codigo = APP.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   // O campo do Biel tem esse nome lá; os outros são canal, chave de rascunho ou tipo de pendência.
   const textos = [...codigo.matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, '')).filter((t) => /\bdemandas?\b/i.test(t) && !/^(nova-)?demanda:?:?$/.test(t));
-  assert.deepEqual(textos, ['Link copiado. No Biel, cole em "Pasta de demandas do Cadu"']);
+  assert.deepEqual(textos, ['Link copiado. No Biel, cole em "Editar espaços", no campo da pasta das demandas']);
 });
 
 test('montar o mês e colar conteúdo só em social media; nada dos agentes nem das funções que ficaram de fora', () => {

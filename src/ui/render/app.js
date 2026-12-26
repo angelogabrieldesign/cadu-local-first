@@ -319,7 +319,9 @@ async function cobrarPix(ids) {
 const real = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const hojeISO = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
-const dataCurta = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
+/** O dia no fuso de casa. O que o site grava vem em UTC, com `Z`: depois das 21h, cortar o texto daria o dia seguinte. */
+const oDia = (d) => (/T.*Z$/.test(d) ? new Date(d).toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' }) : String(d));
+const dataCurta = (iso) => { const d = iso ? oDia(iso) : ''; return d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : ''; };
 const mesCurto = (m) => `${MESES[Number(m.slice(5, 7)) - 1].slice(0, 3)}/${m.slice(2, 4)}`;
 /** Prazo como se fala: "há 3 dias", "hoje", "amanhã", "21 ago". */
 function prazoFalado(d, hoje) {
@@ -328,7 +330,7 @@ function prazoFalado(d, hoje) {
   if (n < 0) return `há ${-n} ${n === -1 ? 'dia' : 'dias'}`;
   return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : diaEMes(d);
 }
-const diaEMes = (d) => `${Number(d.slice(8, 10))} ${MESES[Number(d.slice(5, 7)) - 1].slice(0, 3)}`;
+const diaEMes = (iso) => { const d = oDia(iso); return `${Number(d.slice(8, 10))} ${MESES[Number(d.slice(5, 7)) - 1].slice(0, 3)}`; };
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const dinheiroDuplo = (v) => [v.unico ? real(v.unico) : '', v.mensal ? `${real(v.mensal)}/mês` : ''].filter(Boolean).join(' + ') || real(0);
 const faixaTexto = (p) => {
@@ -1042,8 +1044,25 @@ const filtroPropostas = { grupo: 'aberta', busca: '' };
 const PARTES_DO_PAGAMENTO = { sinal: 'Sinal', avista: 'Tudo, à vista', final: 'Restante', mensalidade: 'Mensalidade' };
 const nomeDaParte = (parte) => PARTES_DO_PAGAMENTO[parte] || 'Pagamento';
 
-/** Só mensalidade, sem valor único: "falta o restante" não faz sentido nela. */
-const soMensal = (p) => Boolean(p.escolha && !p.escolha.unico && p.escolha.mensal);
+/** Só mensalidade, sem valor único: "falta o restante" não faz sentido nela. Fechada por conversa não tem escolha: vale se todas as opções forem mensais. */
+const soMensal = (p) => (p.escolha ? Boolean(!p.escolha.unico && p.escolha.mensal) : (p.opcoes || []).length > 0 && p.opcoes.every((o) => o.recorrencia === 'mensal'));
+/**
+ * O que a tela pode sugerir no pagamento. Fechada por conversa, o app não sabe qual opção ficou, e o
+ * total do núcleo é o da mais barata: aí não se sugere valor nenhum, porque um clique gravaria o errado.
+ */
+function contaDoRecebimento(p) {
+  const r = p.recebido;
+  const [so] = p.opcoes.length === 1 && !p.adicionais.length && p.formato !== 'direta' ? p.opcoes : [];
+  const fechado = p.escolha || (so && so.valor ? (so.recorrencia === 'mensal' ? { unico: 0, mensal: so.valor } : { unico: so.valor, mensal: 0 }) : null);
+  // pagamento lançado sem valor: não dá para saber quanto falta
+  const sabeOResto = Boolean(fechado && fechado.unico) && r.pagamentos.every((x) => x.valor);
+  const resto = sabeOResto ? r.restante : 0;
+  return {
+    sabeOResto,
+    sugerido: { sinal: fechado ? Math.round(fechado.unico * 50) / 100 : 0, avista: resto, final: resto, mensalidade: (fechado && fechado.mensal) || 0 },
+    falta: r.quitado || sabeOResto ? semCentavos(real(r.restante)) : 'confira',
+  };
+}
 const valorDaProposta = (p) => semCentavos(p.escolha && (p.escolha.unico || p.escolha.mensal) ? dinheiroDuplo(p.escolha) : faixaTexto(p));
 const emCampo = (v) => (v ? String(v).replace('.', ',') : '');
 
@@ -1207,7 +1226,7 @@ async function abrirProposta(numero, { seAberta = false } = {}) {
   if (aprovada) {
     const r = p.recebido;
     const mensal = (p.escolha && p.escolha.mensal) || 0;
-    const sugerido = { sinal: Math.round(r.total * 50) / 100, avista: r.restante, final: r.restante, mensalidade: mensal };
+    const { sugerido, sabeOResto } = contaDoRecebimento(p);
     const parte = h('select', {}, [['sinal', 'Sinal (50%)'], ['avista', 'Tudo, à vista'], ['final', 'Restante'], ['mensalidade', 'Mensalidade']].map(([v, nome]) => h('option', { value: v }, nome)));
     parte.value = soMensal(p) || (r.quitado && mensal) ? 'mensalidade' : r.comecou ? 'final' : 'sinal';
     const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$', value: emCampo(sugerido[parte.value]) });
@@ -1236,12 +1255,13 @@ async function abrirProposta(numero, { seAberta = false } = {}) {
         abrirGaveta({
           rotulo: `Proposta ${numero}`,
           titulo: 'Cobrar o restante',
-          subtitulo: `Falta ${real(x.recebido.restante)} de ${real(x.recebido.total)}. Depois que cair, suba os arquivos e mande a pasta.`,
+          subtitulo: `${sabeOResto ? `Falta ${real(x.recebido.restante)} de ${real(x.recebido.total)}.` : 'Confira o valor na mensagem: o app não sabe quanto falta nesta proposta.'} Depois que cair, suba os arquivos e mande a pasta.`,
           miolo: [grupo('Mensagem para o WhatsApp', [texto, botoesFollowup(x.mensagem, () => texto.value)]), h('div', { class: 'botoes' }, botaoPix({ numero }))],
         });
       }));
     const registrar = [
       h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Parte', parte), h('label', { class: 'campo' }, 'Valor', valor)),
+      sabeOResto || soMensal(p) || r.quitado ? null : h('p', { class: 'dica' }, p.escolha ? 'Um pagamento está sem valor: escreva quanto entrou agora.' : 'Fechada por conversa: escreva o valor combinado.'),
       h('div', { class: 'botoes' }, receber, pix, cobrar),
     ];
     partes.push(grupo('Recebimento', [
@@ -1296,7 +1316,7 @@ async function abrirProposta(numero, { seAberta = false } = {}) {
 
   const linhas = [
     ...p.opcoes.map((o) => [
-      h('div', { class: 'estica' }, h('strong', {}, o.nome), h('small', {}, [o.prazoDias ? `${o.recorrencia === 'mensal' ? 'começa em até' : 'pronto em'} ${o.prazoDias} dias úteis` : 'prazo combinado no início', o.provisorio ? 'preço provisório' : ''].filter(Boolean).join(', '))),
+      h('div', { class: 'estica' }, h('strong', {}, o.nome), h('small', {}, [o.prazoDias ? `${o.recorrencia === 'mensal' ? 'começa em até' : 'pronto em'} ${plural(o.prazoDias, 'dia útil', 'dias úteis')}` : 'prazo combinado no início', o.provisorio ? 'preço provisório' : ''].filter(Boolean).join(', '))),
       h('div', { class: 'fim' }, h('strong', {}, semCentavos(valorDaOpcao(o))), o.valor !== o.precoTabela ? h('small', {}, `${o.valor === null ? 'a partir de' : 'sugerido'} ${semCentavos(real(o.precoTabela))}`) : null)]),
     ...p.adicionais.map((a) => [
       h('div', { class: 'estica' }, a.nome, h('small', {}, ['adicional', a.por ? `feito por ${a.por}` : ''].filter(Boolean).join(', '))),
@@ -1336,7 +1356,7 @@ async function abrirProposta(numero, { seAberta = false } = {}) {
       numerosEmFila([
         ['Valor', valorDaProposta(p)],
         ['Enviada', diaEMes(p.enviadaEm)],
-        ...(aprovada ? [['Recebido', semCentavos(real(p.recebido.somado))], soMensal(p) ? null : ['Falta', semCentavos(real(p.recebido.restante))]]
+        ...(aprovada ? [['Recebido', semCentavos(real(p.recebido.somado))], soMensal(p) ? null : ['Falta', contaDoRecebimento(p).falta]]
           : p.estado === 'recusada' ? [] : [[p.estado === 'vencida' ? 'Venceu' : 'Vence', diaEMes(p.validaAte)]]),
       ].filter(Boolean)),
       partes,
@@ -1524,7 +1544,7 @@ async function novaProposta() {
       const qtd = s.quantidade ? h('input', { type: 'number', min: '1', class: 'valor', value: String(s.quantidade), hidden: true, title: 'Quantidade nesta proposta', 'aria-label': `Quantidade de ${s.nome} nesta proposta` }) : null;
       servicosEls.set(s.id, { marcado, valor, qtd, s });
       return h('label', { class: 'escolha' }, marcado,
-        h('div', { class: 'texto' }, h('strong', {}, s.nome), h('span', {}, `${s.aPartirDe ? 'a partir de ' : ''}${semCentavos(real(s.preco))}${s.recorrencia === 'mensal' ? ' por mês' : ''}${s.quantidade ? `, ${s.quantidade} por mês` : ''}, ${s.prazoDias} dias`)),
+        h('div', { class: 'texto' }, h('strong', {}, s.nome), h('span', {}, `${s.aPartirDe ? 'a partir de ' : ''}${semCentavos(real(s.preco))}${s.recorrencia === 'mensal' ? ' por mês' : ''}${s.quantidade ? `, ${s.quantidade} por mês` : ''}, ${plural(s.prazoDias, 'dia', 'dias')}`)),
         valor, qtd);
     }))));
   const mostrarValores = () => {
@@ -2286,7 +2306,7 @@ async function telaOperacao() {
     ? grupo('Projeto seu', [
         emLinhas(d.meu.projetos.filter((x) => x.status === 'aberto').map((x) => [
           h('div', { class: 'estica' }, nomeLink(x.nome, () => abrirProjeto(x.id)),
-            h('small', { class: x.atrasadas || x.parado >= 7 ? 'perigo-texto' : '' }, [x.atrasadas ? `${x.atrasadas} atrasadas` : '', x.semPrazo ? `${x.semPrazo} sem data` : '', `parado há ${x.parado} ${x.parado === 1 ? 'dia' : 'dias'}`].filter(Boolean).join(' · ')))])),
+            h('small', { class: x.atrasadas || x.parado >= 7 ? 'perigo-texto' : '' }, [x.atrasadas ? plural(x.atrasadas, 'atrasada', 'atrasadas') : '', x.semPrazo ? `${x.semPrazo} sem data` : '', `parado há ${x.parado} ${x.parado === 1 ? 'dia' : 'dias'}`].filter(Boolean).join(' · ')))])),
         h('p', { class: d.meu.placar.entregas ? 'sub' : 'sub perigo-texto', style: { margin: '8px 0 0' } }, emFala(d.meu.placar.frase)),
       ], { fim: h('button', { class: 'link-suave', onclick: () => abrirPerguntas('meu') }, 'Ver os meus') })
     : null;
@@ -3164,7 +3184,7 @@ function abaDoCliente(d, p, envios, comCliente, lista) {
           : situacao('pronta', total === 1 ? 'Aprovada' : `${e.aprovadas} de ${total} aprovadas`);
     return h('li', { class: 'linha envio' },
       h('div', { class: 'estica' }, h('strong', {}, e.pecas.map((x) => x.titulo).join(', ')),
-        h('small', {}, [e.noAr ? `no ar desde ${diaEMes(String(e.publicacao.publicadaEm).slice(0, 10))}` : 'não foi mandado', espera ? `esperando há ${espera.texto}` : ''].filter(Boolean).join(', '))),
+        h('small', {}, [e.noAr ? `no ar desde ${diaEMes(e.publicacao.publicadaEm)}` : 'não foi mandado', espera ? `esperando há ${espera.texto}` : ''].filter(Boolean).join(', '))),
       estado,
       h('div', { class: 'botoes' }, abrir, copiar,
         // Com o link no ar o núcleo recusa: o cliente tem esse endereço na mão.
@@ -3183,7 +3203,7 @@ function arquivosDoProjeto(p) {
   const feitos = (p.documentos || []).slice().reverse().map((x) => {
     const abrir = h('button', { class: 'botao pequeno secundario' }, x.drive ? 'Abrir no Drive' : 'Abrir');
     abrir.addEventListener('click', () => executar(abrir, () => (x.drive ? chamar('abrirLink', { url: x.drive }) : chamar('abrirArquivo', { caminho: x.arquivo })), null));
-    return [h('div', { class: 'estica' }, h('strong', {}, x.titulo), h('small', {}, [diaEMes(String(x.em).slice(0, 10)), x.drive ? 'no Drive' : 'só neste computador'].join(', '))), abrir];
+    return [h('div', { class: 'estica' }, h('strong', {}, x.titulo), h('small', {}, [diaEMes(x.em), x.drive ? 'no Drive' : 'só neste computador'].join(', '))), abrir];
   });
 
   const naPasta = h('div', {}, h('p', { class: 'dica' }, 'O app só mostra e abre. Os arquivos continuam no Drive.'));
@@ -3214,7 +3234,7 @@ function historicoDoProjeto(p) {
   const A_VISTA = 30;
   const caixa = h('div', {});
   const desenhar = (quantos) => caixa.replaceChildren(...[
-    emLinhas(eventos.slice(0, quantos).map((x) => [h('span', { class: 'data' }, x.em ? diaEMes(x.em.slice(0, 10)) : ''), h('div', { class: 'estica' }, x.texto, x.sub ? h('small', {}, x.sub) : null)])),
+    emLinhas(eventos.slice(0, quantos).map((x) => [h('span', { class: 'data' }, x.em ? diaEMes(x.em) : ''), h('div', { class: 'estica' }, x.texto, x.sub ? h('small', {}, x.sub) : null)])),
     eventos.length > quantos ? h('button', { class: 'link-suave', onclick: () => desenhar(eventos.length) }, `Mostrar mais ${eventos.length - quantos}`) : null,
   ].filter(Boolean));
   desenhar(A_VISTA);
@@ -3849,10 +3869,10 @@ function espacoNoBiel(clienteId, m, rotulo = 'Espaço no Biel', atualizar = () =
         return chamar('bielPublicar', {});
       }, () => (escolha.value ? `${m.nome} vai para o Biel` : `${m.nome} saiu do Biel`)).then(pronto));
     const copiar = meu && meu.pasta ? h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar o link da pasta') : null;
-    if (copiar) copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: meu.pasta.url }), 'Link copiado. No Biel, cole em "Pasta de demandas do Cadu"'));
+    if (copiar) copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: meu.pasta.url }), 'Link copiado. No Biel, cole em "Editar espaços", no campo da pasta das demandas'));
     const publicar = meu ? h('button', { class: 'botao pequeno secundario' }, icone('refazer'), 'Publicar agora') : null;
     if (publicar) publicar.addEventListener('click', () =>
-      executar(publicar, () => chamar('bielPublicar', {}), (r) => (r ? `${r.gravados.length} gravadas · ${r.iguais} iguais · ${r.tirados.length} tiradas` : 'Nada a publicar')).then(pronto));
+      executar(publicar, () => chamar('bielPublicar', {}), (r) => (r ? `${plural(r.gravados.length, 'gravada', 'gravadas')} · ${plural(r.iguais, 'igual', 'iguais')} · ${plural(r.tirados.length, 'tirada', 'tiradas')}` : 'Nada a publicar')).then(pronto));
     caixa.replaceChildren(...[
       h('label', { class: 'campo' }, rotulo, escolha),
       copiar || publicar ? h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, copiar, publicar) : null,
@@ -4222,7 +4242,7 @@ async function telaDocumentos() {
     const abrir = h('button', { class: 'botao pequeno secundario', 'aria-label': `Abrir ${x.titulo}` }, 'Abrir');
     abrir.addEventListener('click', () => executar(abrir, () => (x.drive ? chamar('abrirLink', { url: x.drive }) : chamar('abrirArquivo', { caminho: x.arquivo })), null));
     return [
-      h('div', { class: 'estica' }, h('strong', {}, x.titulo), h('small', {}, [x.projeto, diaEMes(String(x.em).slice(0, 10)), x.drive ? 'no Drive' : 'só neste computador'].join(', '))),
+      h('div', { class: 'estica' }, h('strong', {}, x.titulo), h('small', {}, [x.projeto, diaEMes(x.em), x.drive ? 'no Drive' : 'só neste computador'].join(', '))),
       abrir,
       botaoApagar('este documento', 'documentoApagar', { projetoId: x.projetoId, arquivo: x.arquivo }, recarregar,
         { soIcone: true, pergunta: `Apagar "${x.titulo}" da lista? O arquivo continua na pasta.` })];
@@ -4297,7 +4317,7 @@ async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
 const pastasDoDrive = (r) => r.map((g) => grupo(g.nome,
   g.arquivos.length
     ? emLinhas(g.arquivos.map((x) => [
-        h('div', { class: 'estica' }, h('strong', {}, x.nome), h('small', {}, x.pasta ? 'pasta' : dataCurta(String(x.em || '').slice(0, 10)))),
+        h('div', { class: 'estica' }, h('strong', {}, x.nome), h('small', {}, x.pasta ? 'pasta' : dataCurta(x.em))),
         x.link ? h('button', { class: 'botao pequeno secundario', 'aria-label': `Abrir ${x.nome}`, onclick: () => chamar('abrirLink', { url: x.link }) }, 'Abrir') : null]))
     : h('p', { class: 'dica' }, g.erro ? 'Pasta ainda não criada.' : 'Vazia.'),
   { fim: g.url ? h('button', { class: 'link-suave', onclick: () => chamar('abrirLink', { url: g.url }) }, 'Abrir a pasta') : null }));
@@ -4973,7 +4993,7 @@ function comLinks(texto) {
 function secaoBriefingsDoProjeto(p, roteiros) {
   const lista = Array.isArray(p.briefings) ? p.briefings : [];
   const paraLigar = Array.isArray(p.briefingsParaLigar) ? p.briefingsParaLigar : [];
-  const data = (iso) => (iso ? diaEMes(String(iso).slice(0, 10)) : '');
+  const data = (iso) => (iso ? diaEMes(iso) : '');
   const botao = (rotulo, nomeIcone, aoClicar, classe = 'botao pequeno secundario') => {
     const b = h('button', { class: classe }, nomeIcone ? icone(nomeIcone) : null, rotulo);
     b.addEventListener('click', () => aoClicar(b));
@@ -5090,7 +5110,7 @@ async function abrirBriefing(id, { seAberta = false } = {}) {
     b.link ? botao('Copiar link', 'copiar', 'secundario', (x) => executar(x, () => chamar('copiar', { texto: b.link }), 'Link copiado')) : null,
   ];
   const dado = (nome, ...valor) => [h('span', { class: 'estica' }, nome), h('span', { class: 'fim' }, ...valor)];
-  const dia = (iso) => diaEMes(String(iso).slice(0, 10));
+  const dia = (iso) => diaEMes(iso);
   abrirGaveta({
     chave,
     rotulo: 'Briefing',

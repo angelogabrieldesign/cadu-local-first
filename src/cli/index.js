@@ -2407,7 +2407,7 @@ async function cmdBiel([sub, ...resto]) {
       return;
     }
     for (const e of lista) console.log(`\n  ${e.slug.padEnd(14)} ${e.nome} (${e.clienteId}${e.marcaId ? ` ${e.marcaId}` : ''})\n  ${''.padEnd(14)} ${e.pasta ? e.pasta.url : 'pasta ainda não criada. Rode:  biel publicar'}`);
-    console.log('\n  o link vai no Biel, em "Editar espaços" → "Pasta de demandas do Cadu"\n');
+    console.log('\n  o link vai no Biel, em "Editar espaços" → campo da pasta das demandas\n');
     return;
   }
 

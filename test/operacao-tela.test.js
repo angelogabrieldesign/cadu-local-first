@@ -19,7 +19,7 @@ const trecho = (ini, fim) => {
 const funcao = (nome) => trecho(`function ${nome}(`, '\n}\n');
 
 test('a situação do contrato: o mês de hoje, e o atraso de outro mês que não some com o pagamento deste', () => {
-  const situacao = new Function(`${trecho('const MESES =', ';\n')}${trecho('const diaEMes =', ';\n')}${trecho('const plural =', ';\n')}${funcao('situacaoDoContrato')}; return situacaoDoContrato;`)();
+  const situacao = new Function(`${trecho('const MESES =', ';\n')}${trecho('const oDia =', ';\n')}${trecho('const diaEMes =', ';\n')}${trecho('const plural =', ';\n')}${funcao('situacaoDoContrato')}; return situacaoDoContrato;`)();
   const hoje = '2026-08-18';
   const caso = ({ pagos = [], acao = null, ...dados }) => {
     const base = { clientes: [{ id: 'c1', nome: 'Lia' }] };

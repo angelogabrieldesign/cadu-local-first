@@ -163,7 +163,8 @@ conta do Google nos dois, ou compartilhe a pasta com a conta do Biel.
 2. Em **Clientes**, abra a ficha e, em Marcas, escolha o **Espaço no Biel**. Projeto com marca usa o espaço da
    marca. Projeto sem marca, como o que o botão "Criar meu Instagram" cria, usa o espaço do cliente.
 3. Aperte **Copiar o link da pasta**.
-4. No Biel, abra **Editar espaços** e cole o link em **Pasta de demandas do Cadu**.
+4. No Biel, abra **Editar espaços** e cole o link no campo da **pasta das demandas**
+   (o nome do campo muda um pouco conforme a versão do Biel).
 
 Vai o post que tem formato marcado: estático, carrossel, capa de Reels ou storys. Depois disso o Cadu publica
 sozinho ao salvar.

@@ -280,6 +280,7 @@ function resumoDaProposta(p, hoje, base) {
     prazoTexto: propostas.prazoTexto(tempo.diasEntre(hoje, p.validaAte)),
     noAr,
     link: noAr ? p.publicacao.url : null,
+    formato: p.formato || 'completa',
     faixa: propostas.faixa(p),
     opcoes: p.opcoes.map((o) => ({ nome: o.nome, valor: o.valor, precoTabela: o.precoTabela, recorrencia: o.recorrencia, prazoDias: o.prazoDias, provisorio: Boolean(o.provisorio) })),
     adicionais: p.adicionais.map((a) => ({ nome: a.nome, valor: a.valor, por: a.por || null, subopcoes: a.subopcoes || null })),
