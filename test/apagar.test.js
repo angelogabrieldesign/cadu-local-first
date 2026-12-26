@@ -173,3 +173,8 @@ test('T1 do QA da 12.1 (12.2a, AC 15): designer, custo, descrição, prazo, form
   projetos.mover(base, p.id, pronta.id, 'pronto');
   assert.deepEqual(projetos.oQueSeguraADemanda(base, p, pronta).trabalho, ['peça pronta']);
 });
+
+test('briefing no ar não se apaga, e o motivo diz de quem ele é', () => {
+  const b = { id: 'b1', cliente: { nome: 'Helena Exemplo' }, publicacao: { slug: 'x', retiradaEm: null } };
+  assert.throws(() => require('../src/core/briefing').apagar({ briefings: [b] }, 'b1'), /o briefing de Helena Exemplo está no ar/);
+});

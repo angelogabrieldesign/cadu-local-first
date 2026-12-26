@@ -561,7 +561,7 @@ function listar(base) {
  */
 function apagar(base, id) {
   const b = buscar(base, id);
-  if (b.publicacao && !b.publicacao.retiradaEm) throw new Error(`o briefing de ${b.cliente || b.id} está no ar — retire do ar antes de apagar`);
+  if (b.publicacao && !b.publicacao.retiradaEm) throw new Error(`o briefing de ${b.cliente?.nome || b.id} está no ar — retire do ar antes de apagar`);
   base.briefings = garantir(base).filter((x) => x !== b);
   return b;
 }

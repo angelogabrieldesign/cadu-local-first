@@ -85,7 +85,7 @@ test('as linhas vêm em ordem de urgência, e o que está zerado não aparece', 
   assert.strictEqual(linhas[0].urgencia, 1);
   const urgencias = linhas.map((l) => l.urgencia);
   assert.deepStrictEqual(urgencias, [...urgencias].sort((a, b) => a - b), 'da mais urgente para a menos');
-  assert.ok(linhas.some((l) => l.rotulo === 'demandas atrasadas' && l.filtro.atrasadas));
+  assert.ok(linhas.some((l) => l.rotulo === 'demanda atrasada' && l.filtro.atrasadas));
 });
 
 test('operação vazia devolve um painel vazio, não um painel de zeros', () => {
@@ -93,4 +93,11 @@ test('operação vazia devolve um painel vazio, não um painel de zeros', () => 
   assert.deepStrictEqual(linhas, []);
   const r = painel.resumo({}, { hoje: '2026-09-18' });
   assert.deepStrictEqual([r.hojeTem, r.projetos.ativos, r.dinheiro.recorrenteAtivo], [0, 0, 0]);
+});
+
+test('um só vai no singular: "1 designer lotado", não "1 designers lotados"', () => {
+  const { base } = operacaoCheia();
+  const um = painel.linhas(base, { hoje: '2026-09-18' }).filter((l) => l.valor === 1).map((l) => l.rotulo);
+  for (const r of ['demanda atrasada', 'aceite esperando confirmação', 'mensalidade em atraso', 'designer lotado', 'atrasada com designer', 'depoimento para pedir']) assert.ok(um.includes(r), `${r}: ${um.join(' | ')}`);
+  assert.deepStrictEqual(um.filter((r) => /^(\S+s) /.test(r)), []);
 });

@@ -105,18 +105,18 @@ function resumo(base, { hoje = tempo.hoje() } = {}) {
 function linhas(base, { hoje = tempo.hoje() } = {}) {
   const r = resumo(base, { hoje });
   const tudo = [
-    { grupo: 'Produção', rotulo: 'demandas atrasadas', valor: r.projetos.atrasadas, urgencia: 1, destino: 'projetos', filtro: { atrasadas: true } },
-    { grupo: 'Vendas', rotulo: 'aceites esperando confirmação', valor: r.vendas.aguardandoAceite, urgencia: 1, destino: 'propostas' },
-    { grupo: 'Dinheiro', rotulo: 'mensalidades em atraso', valor: r.dinheiro.contratosAtrasados, urgencia: 1, destino: 'mensais' },
+    { grupo: 'Produção', rotulo: r.projetos.atrasadas === 1 ? 'demanda atrasada' : 'demandas atrasadas', valor: r.projetos.atrasadas, urgencia: 1, destino: 'projetos', filtro: { atrasadas: true } },
+    { grupo: 'Vendas', rotulo: r.vendas.aguardandoAceite === 1 ? 'aceite esperando confirmação' : 'aceites esperando confirmação', valor: r.vendas.aguardandoAceite, urgencia: 1, destino: 'propostas' },
+    { grupo: 'Dinheiro', rotulo: r.dinheiro.contratosAtrasados === 1 ? 'mensalidade em atraso' : 'mensalidades em atraso', valor: r.dinheiro.contratosAtrasados, urgencia: 1, destino: 'mensais' },
     { grupo: 'Produção', rotulo: 'para entregar hoje', valor: r.projetos.paraHoje, urgencia: 2, destino: 'projetos', filtro: { hoje: true } },
-    { grupo: 'Vendas', rotulo: 'follow-ups marcados', valor: r.vendas.followupsPendentes, urgencia: 2, destino: 'inicio' },
+    { grupo: 'Vendas', rotulo: r.vendas.followupsPendentes === 1 ? 'follow-up marcado' : 'follow-ups marcados', valor: r.vendas.followupsPendentes, urgencia: 2, destino: 'inicio' },
     { grupo: 'Produção', rotulo: 'esperando o cliente aprovar', valor: r.projetos.aguardandoCliente, urgencia: 3, destino: 'projetos', filtro: { etapa: 'com-cliente' } },
     { grupo: 'Produção', rotulo: 'em revisão interna', valor: r.projetos.emRevisao, urgencia: 2, destino: 'projetos', filtro: { etapa: 'revisao' } },
-    { grupo: 'Equipe', rotulo: 'atrasadas com designers', valor: r.delegacao.atrasadasComEles, urgencia: 1, destino: 'equipe' },
-    { grupo: 'Equipe', rotulo: 'designers lotados', valor: r.delegacao.lotados, urgencia: 3, destino: 'equipe' },
-    { grupo: 'Pós-venda', rotulo: 'depoimentos para pedir', valor: r.posVenda.depoimentos, urgencia: 2, destino: 'inicio' },
-    { grupo: 'Pós-venda', rotulo: 'oportunidades para chamar', valor: r.posVenda.oportunidades, urgencia: 3, destino: 'inicio' },
-    { grupo: 'Pós-venda', rotulo: 'clientes para reativar', valor: r.posVenda.paraReativar, urgencia: 3, destino: 'inicio' },
+    { grupo: 'Equipe', rotulo: r.delegacao.atrasadasComEles === 1 ? 'atrasada com designer' : 'atrasadas com designers', valor: r.delegacao.atrasadasComEles, urgencia: 1, destino: 'equipe' },
+    { grupo: 'Equipe', rotulo: r.delegacao.lotados === 1 ? 'designer lotado' : 'designers lotados', valor: r.delegacao.lotados, urgencia: 3, destino: 'equipe' },
+    { grupo: 'Pós-venda', rotulo: r.posVenda.depoimentos === 1 ? 'depoimento para pedir' : 'depoimentos para pedir', valor: r.posVenda.depoimentos, urgencia: 2, destino: 'inicio' },
+    { grupo: 'Pós-venda', rotulo: r.posVenda.oportunidades === 1 ? 'oportunidade para chamar' : 'oportunidades para chamar', valor: r.posVenda.oportunidades, urgencia: 3, destino: 'inicio' },
+    { grupo: 'Pós-venda', rotulo: r.posVenda.paraReativar === 1 ? 'cliente para reativar' : 'clientes para reativar', valor: r.posVenda.paraReativar, urgencia: 3, destino: 'inicio' },
   ];
   tudo.push(...pessoal.cobranca(base, { hoje }));
   return tudo.filter((x) => x.valor > 0).sort((a, b) => a.urgencia - b.urgencia || b.valor - a.valor);
