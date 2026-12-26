@@ -119,6 +119,7 @@ publicar. Veja [LICENSE](LICENSE).
 | Material de terceiros | Licença |
 |---|---|
 | Fonte Montserrat (`site/fontes/`) | SIL Open Font License 1.1, em `site/fontes/Montserrat-OFL.txt` |
+| Fonte Figtree (`src/ui/render/fontes/`) | SIL Open Font License 1.1, em `src/ui/render/fontes/Figtree-OFL.txt` |
 | Electron e Wrangler, baixados pelo `npm install` | as de cada projeto |
 | Ícones das redes (Simple Icons) | CC0 |
 | Ícone de globo (Lucide) | ISC, em `site/fontes/Lucide-ISC.txt` |

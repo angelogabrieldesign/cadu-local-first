@@ -138,7 +138,7 @@ Precisa do passo 6 com D1 e R2 (os comandos estão no `wrangler.example.jsonc`).
 
 1. No primeiro computador: `npm run cli -- sync ligar`. Ele mostra o segredo do Worker.
 2. `npx wrangler secret put SYNC_TOKEN`, e cola o segredo.
-3. `npm run cli -- sync chave` mostra a chave, que ela cola no segundo computador, em Configurações.
+3. `npm run cli -- sync chave` mostra a chave, que ela cola no segundo computador, em Ajustes.
 
 A base vai cifrada: o servidor não lê. Quem perde a chave perde a cópia do servidor, não a do
 computador.
@@ -157,7 +157,7 @@ computador.
 
 | Sintoma | Causa provável |
 |---|---|
-| "Comece pela sua marca" não sai do Início | falta `marca.local.json`, ou o app não foi reaberto |
+| "Comece pela sua marca" não sai da tela Hoje | falta `marca.local.json`, ou o app não foi reaberto |
 | A proposta não mostra o botão de aceite | `whatsapp` vazio |
 | "não dá para publicar" | a mensagem lista o que falta: WhatsApp, `urlBase` ou imagem |
 | "marca.local.json está com erro de escrita" | vírgula ou aspas sobrando no arquivo |

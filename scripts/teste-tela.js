@@ -84,24 +84,38 @@ const ROTEIRO = `(async () => {
     setTimeout(() => caixa.querySelector(sim ? '.botao.chamar' : '.botao.secundario').click(), 50);
   }).observe(document.body, { childList: true, subtree: true });
 
-  // ── Início: números, pendência do aceite e a mensagem pronta
-  await esperar(495);
-  conferir('título do início', texto('.cabeca h1'), (t) => /Alex/.test(t));
-  conferir('selo na mesa', texto('.selo strong'), (t) => t.includes('R$'));
+  // ── Hoje: quem pede resposta, a mensagem pronta e os números do lado
+  await ate('.agora');
+  conferir('título da primeira tela', texto('.cabeca h1'), 'Hoje');
+  conferir('a data ao lado', texto('.cabeca p'), (t) => /17 de setembro/.test(t));
+  conferir('propostas na mesa, com valor', texto('.lado'), (t) => t.includes('Propostas na mesa') && t.includes('R$'));
   // Quatro: o aceite, o toque marcado à mão e as duas mensalidades vencidas do contrato.
-  conferir('quatro pendências', document.querySelectorAll('.pendencia').length, 4);
-  conferir('pendência é o aceite', texto('.pendencia'), (t) => t.includes('aceite recebido'));
-  conferir('follow-up do aceite', texto('.pendencia'), (t) => t.includes('Copiar mensagem'));
+  const conversas = () => {
+    const mais = botao(document.getElementById('conteudo'), 'Mostrar mais');
+    if (mais) mais.click();
+    return [...document.querySelectorAll('.agora h3, .agora ~ .linhas .linha')];
+  };
+  conferir('quatro conversas', conversas().length, 4);
+  conferir('a primeira é o aceite, com o Confirmar', texto('.agora'), (t) => t.includes('Aceite recebido') && t.includes('Confirmar o fechamento') && t.includes('Ver a proposta'));
+  conferir('o menu conta o que pede você', texto('[data-conta="hoje"]'), '4');
 
   // ── A régua de toques: o toque de hoje vira linha com "Feito", e baixá-lo some com ela
   // O Cliente Antigo tem três linhas (reativar + duas mensalidades): pega a da régua.
-  const linhaToque = [...document.querySelectorAll('.pendencia')].find((x) => x.textContent.includes('reativar'));
+  const linhaToque = conversas().find((x) => /reativar/i.test(x.textContent));
   conferir('toque marcado virou linha', Boolean(linhaToque), true);
-  conferir('toque traz a mensagem pronta', linhaToque ? linhaToque.textContent : '', (t) => t.includes('Copiar mensagem'));
-  botao(linhaToque, 'Feito').click();
+  botao(linhaToque, 'Abrir').click();
+  await esperar(100);
+  conferir('abrir traz a conversa para o alto, com a mensagem pronta', texto('.agora'), (t) => t.includes('Cliente Antigo') && t.includes('Copiar mensagem') && document.querySelector('.agora blockquote').textContent.length > 20);
+  botao(document.querySelector('.agora'), 'Feito').click();
   await esperar(825);
-  conferir('toque baixado sai da lista', document.querySelectorAll('.pendencia').length, 3);
+  conferir('toque baixado sai da lista', conversas().length, 3);
   conferir('aviso do toque', avisos(), (t) => /Toque baixado/.test(t));
+  const buscaDeHoje = document.querySelector('.cabeca input[type="search"]');
+  buscaDeHoje.value = 'nome que não existe';
+  buscaDeHoje.dispatchEvent(new Event('input'));
+  conferir('busca sem resultado explica e oferece limpar', texto('.nada'), (t) => t.includes('Nada com esse nome') && t.includes('Limpar a busca'));
+  botao(document.querySelector('.nada'), 'Limpar a busca').click();
+  conferir('limpar traz tudo de volta', conversas().length, 3);
 
   // ── Nova proposta a partir do modelo, com o WhatsApp conferido
   botao(document.querySelector('.acoes-cabeca'), 'Nova proposta').click();
@@ -187,26 +201,27 @@ const ROTEIRO = `(async () => {
 
 
   // ── Apresentações (item 13): o deck nasce do briefing e diz o que falta
-  document.querySelector('nav [data-tela="operacao"]').click();
-  await ate('#submenu-operacao:not([hidden])');
-  document.querySelector('.submenu [data-tela="apresentacoes"]').click();
-  await ate('.cabeca h1');
-  await esperar(250);
-  conferir('a tela de apresentações abre', texto('.cabeca h1'), 'Apresentações');
+  const naOperacao = async (area) => {
+    document.querySelector('nav [data-tela="operacao"]').click();
+    await ate('.abas-tela');
+    await esperar(100);
+    botao(document.querySelector('.abas-tela'), area).click();
+    await esperar(400);
+    conferir('a área ' + area + ' abre dentro da Operação', texto('.cabeca h1') + ' / ' + texto('.abas-tela [aria-current]'), 'Operação / ' + area);
+  };
+  await naOperacao('Apresentações');
   conferir('sem deck ainda, explica de onde ele nasce', texto('.tela'), (t) => t.includes('nasce do briefing'));
 
   document.querySelector('nav [data-tela="operacao"]').click();
-  await ate('#submenu-operacao:not([hidden])');
-  conferir('o menu lateral tem oito itens', document.querySelectorAll('nav > button').length, 8);
+  await ate('.abas-tela');
+  conferir('o menu lateral tem sete itens', document.querySelectorAll('nav > button').length, 7);
+  conferir('e o pé tem busca, sincronizar, ajustes e tema', document.querySelectorAll('.pe-lateral > button').length, 4);
   conferir('e nenhum é do Studio', document.querySelector('[data-tela="studio"], [data-tela="paginas"], [data-tela="galeria"], [data-tela="blocos"], #submenu-studio'), null);
-  conferir('e a Operação abre o submenu dela', document.querySelectorAll('#submenu-operacao button').length, 6);
-  conferir('o submenu está visível dentro da Operação', document.getElementById('submenu-operacao').hidden, false);
+  conferir('a Operação tem sete áreas', document.querySelectorAll('.abas-tela button').length, 7);
+  conferir('e o menu fica nela', texto('nav .ativo'), 'Operação');
 
   // ── Documentos (item 19): a aba lista por cliente e gera a partir da base
-  document.querySelector('.submenu [data-tela="documentos"]').click();
-  await ate('.cabeca h1');
-  await esperar(275);
-  conferir('a aba de documentos abre', texto('.cabeca h1'), 'Documentos');
+  await naOperacao('Documentos');
   botao(document.querySelector('.acoes-cabeca'), 'Gerar documento').click();
   await esperar(385);
   conferir('o gerador pergunta cliente, projeto e tipo', texto('#gaveta'), (t) => t.includes('Cliente') && t.includes('Projeto') && t.includes('Documento de entrega'));
@@ -218,6 +233,14 @@ const ROTEIRO = `(async () => {
   await ate('.bloco-operacao');
   conferir('seis blocos na operação', document.querySelectorAll('.bloco-operacao').length, 6);
   conferir('a operação fala de vendas e produção', texto('.tela'), (t) => t.includes('Vendas') && t.includes('Produção') && t.includes('Pós-venda'));
+  conferir('os quatro números à vista', document.querySelectorAll('.numeros strong').length, 4);
+  botao(document.querySelector('.acoes-cabeca'), 'Perguntar').nextElementSibling.click();
+  await ate('.gaveta .opcoes-empilhadas button');
+  conferir('o app oferece as dez perguntas', gaveta().querySelectorAll('.opcoes-empilhadas button').length, 10);
+  botao(gaveta(), 'O que está atrasado').click();
+  await ate('.gaveta .grupo h2');
+  conferir('e responde na mesma ficha', texto('#gaveta'), (t) => t.includes('Outra pergunta'));
+  document.querySelector('.fundo-gaveta').click();
 
   // ── Projetos: o quadro do que fechou, e mover a demanda de etapa
   document.querySelector('nav [data-tela="projetos"]').click();
@@ -327,11 +350,8 @@ const ROTEIRO = `(async () => {
   await esperar(660);
 
   // ── Mensais: o contrato aparece com a marca certa, e receber baixa o mês
-  document.querySelector('nav [data-tela="operacao"]').click();
-  await ate('#submenu-operacao:not([hidden])');
-  document.querySelector('.submenu [data-tela="mensais"]').click();
+  await naOperacao('Mensais');
   await ate('.cartao-contrato');
-  // O selo entra com contagem animada: esperar o número, e não um tempo fixo.
   for (let i = 0; i < 40 && !/900/.test(texto('.selo strong')); i += 1) await esperar(250);
   conferir('receita recorrente no selo', texto('.selo strong'), (t) => t.includes('900'));
   conferir('um contrato', document.querySelectorAll('.cartao-contrato').length, 1);
@@ -347,9 +367,7 @@ const ROTEIRO = `(async () => {
   await esperar(275);
 
   // ── Portfólio: ordem muda
-  document.querySelector('nav [data-tela="operacao"]').click();
-  await ate('#submenu-operacao:not([hidden])');
-  document.querySelector('.submenu [data-tela="portfolio"]').click();
+  await naOperacao('Portfólio');
   await esperar(660);
   const nomes = () => [...document.querySelectorAll('.projeto strong')].map((x) => x.textContent);
   const antes = nomes();
@@ -359,9 +377,7 @@ const ROTEIRO = `(async () => {
   conferir('trocou de lugar', nomes()[0], antes[1]);
 
   // ── Serviços: preço salvo ao sair do campo
-  document.querySelector('nav [data-tela="operacao"]').click();
-  await ate('#submenu-operacao:not([hidden])');
-  document.querySelector('.submenu [data-tela="servicos"]').click();
+  await naOperacao('Serviços');
   await esperar(660);
   const preco = document.querySelector('.tabela .preco');
   preco.value = '420';
@@ -389,9 +405,7 @@ const ROTEIRO = `(async () => {
     return (claro + 0.05) / (escuro + 0.05);
   };
 
-  document.getElementById('troca-tema').click();
-  await esperar(250);
-  conferir('o tema escuro entra', document.body.classList.contains('escuro'), true);
+  conferir('o app abre no escuro', document.body.classList.contains('escuro'), true);
   const cartaoEscuro = document.querySelector('.cartao, .tabela-clientes, .cartao-contrato');
   if (cartaoEscuro) {
     const fundo = getComputedStyle(cartaoEscuro).backgroundColor;
@@ -401,13 +415,16 @@ const ROTEIRO = `(async () => {
   }
   document.getElementById('troca-tema').click();
   await esperar(200);
-  conferir('e volta para o claro', document.body.classList.contains('escuro'), false);
+  conferir('e troca para o claro', document.body.classList.contains('escuro'), false);
+  conferir('a escolha fica guardada', localStorage.getItem('tema'), 'claro');
+  document.getElementById('troca-tema').click();
   try { localStorage.removeItem('tema'); } catch { /* sem armazenamento */ }
 
   conferir('a Memória saiu do menu principal', document.querySelector('nav > [data-tela="memoria"]'), null);
-  document.querySelector('nav > [data-tela="configuracoes"]').click();
+  document.querySelector('.pe-lateral [data-tela="configuracoes"]').click();
   await esperar(660);
   conferir('as configurações dizem de onde vem cada coisa', texto('.tela'), (t) => t.includes('Onde os dados moram') && t.includes('Publicação') && !t.includes('Motor'));
+  conferir('a marca de quem usa e o crédito do autor', texto('.tela'), (t) => t.includes('Estúdio Exemplo') && t.includes('Desenvolvido por Ângelo Gabriel Designer'));
   conferir('o cartão entre computadores aparece', texto('#cartao-entre'), (t) => t.includes('Entre computadores') && t.includes('Chave do outro computador'));
   conferir('e o do Google, com o botão de conectar', texto('.tela'), (t) => t.includes('Google Drive e Meet'));
   document.querySelector('#cartao-entre input').value = 'curta';
@@ -424,11 +441,7 @@ const ROTEIRO = `(async () => {
   await esperar(500);
   conferir('e religa', [...document.querySelectorAll('.cartao')].find((c) => c.textContent.includes('Atualização do app')).querySelector('input').checked, true);
 
-  document.querySelector('nav [data-tela="operacao"]').click();
-  await ate('#submenu-operacao:not([hidden])');
-  document.querySelector('#submenu-operacao [data-tela="portfolio"]').click();
-  await ate('.cabeca h1');
-  await esperar(275);
+  await naOperacao('Portfólio');
   botao(document.querySelector('.acoes-cabeca'), 'Site').click();
   await esperar(385);
   conferir('a gaveta do site pede nome e endereço', texto('#gaveta'), (t) => t.includes('Nome') && t.includes('Endereço') && t.includes('Pôr no portfólio'));

@@ -35,6 +35,7 @@ const ICONES = {
   engrenagem: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z',
   grade: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   fechar: 'M6 6l12 12M18 6 6 18',
+  voltar: 'M15 18l-6-6 6-6',
   check: 'M4 12.5l5 5L20 6.5',
   subir: 'M12 19V5M5 12l7-7 7 7',
   esquerda: 'M15 18l-6-6 6-6',
@@ -57,20 +58,40 @@ function icone(nome) {
   return svg;
 }
 
+// ── peças que toda tela usa (a aparência está no alto do estilo.css) ─────────
+
+/** Quadradinho e texto. `cor`: atrasada, cliente, pronta, fila, ou nada (em produção). */
+const situacao = (cor, texto) => h('span', { class: `situacao ${cor}` }, h('i', { 'aria-hidden': 'true' }), texto);
+
+/** Título, uma contagem ao lado, algo no fim da linha, e o conteúdo. */
+const grupo = (titulo, conteudo, { conta = null, fim = null } = {}) =>
+  h('section', { class: 'grupo' }, h('h2', {}, titulo, conta === null ? null : h('span', { class: 'conta' }, conta), fim ? h('span', { class: 'fim' }, fim) : null), conteudo);
+
+/** Cada item é a lista de partes de uma linha; `.estica` é a que cresce, `.fim` a do canto. */
+const emLinhas = (itens) => h('ul', { class: 'linhas' }, itens.map((partes) => h('li', { class: 'linha' }, partes)));
+
+const nomeLink = (texto, aoClicar) => h('button', { class: 'nome-link', onclick: aoClicar }, texto);
+
+const numerosEmFila = (pares) => h('div', { class: 'numeros' }, pares.map(([rotulo, valor]) => h('div', {}, h('span', {}, rotulo), h('strong', {}, valor))));
+
+const abreEFecha = (titulo, conteudo, aberto = false) =>
+  h('details', { class: 'mais', open: aberto }, h('summary', {}, icone('direita'), titulo), h('div', {}, conteudo));
+
+/** `opcoes`: `[valor, rótulo, quantos]`. O escolhido fica marcado também para o leitor de tela. */
+const filtrosComConta = (opcoes, atual, aoEscolher) =>
+  h('div', { class: 'filtros-conta' }, opcoes.map(([valor, rotulo, quantos]) =>
+    h('button', { 'aria-pressed': String(valor === atual), onclick: () => aoEscolher(valor) }, rotulo, h('b', {}, String(quantos)))));
+
+/** Tela ou lista vazia. `pet`: parado (ainda não começou), feliz (está em dia), pensativo (não achei). */
+const nada = (pet, titulo, texto, ...acoes) =>
+  h('div', { class: 'nada' }, h('img', { src: `pets/${pet}.svg`, alt: '' }), h('h2', {}, titulo), h('p', {}, texto), acoes.length ? h('div', { class: 'botoes' }, acoes) : null);
+
+/** Valor redondo sem os centavos, onde ele é resumo e não cobrança. */
+const semCentavos = (s) => s.replace(/,00(?!\d)/g, '');
+const maiuscula = (s) => String(s || '').replace(/^./, (c) => c.toUpperCase());
+
 /** Quem usa o app (`marca.local.json`), lido uma vez na abertura. Sem marca, o app funciona igual. */
 let MARCA_DO_APP = { nome: '', primeiroNome: '', instagram: '', instagramUrl: '', recursos: {}, eu: 'Eu' };
-
-function vestirMarca(marca) {
-  MARCA_DO_APP = marca;
-  const nome = document.getElementById('nome-da-marca');
-  if (nome && marca.nome) nome.textContent = marca.nome;
-  const arroba = document.getElementById('arroba-da-marca');
-  if (arroba && marca.instagram) {
-    arroba.textContent = marca.instagram;
-    arroba.hidden = false;
-    if (marca.instagramUrl) arroba.addEventListener('click', () => chamar('abrirLink', { url: marca.instagramUrl }));
-  }
-}
 
 async function chamar(canal, dados) {
   const r = await window.design[canal](dados);
@@ -171,14 +192,14 @@ function lerWhatsApp(el) {
   return `+55 ${d.slice(2, 4)} ${d.slice(4, -4)}-${d.slice(-4)}`;
 }
 
-function botoesFollowup(f, ler = () => f.texto) {
-  const copiar = h('button', { class: 'botao pequeno', title: 'Copia a mensagem para colar no WhatsApp' }, icone('copiar'), 'Copiar mensagem');
+function botoesFollowup(f, ler = () => f.texto, tamanho = 'pequeno') {
+  const copiar = h('button', { class: `botao ${tamanho} ${f.numero ? 'secundario' : ''}`, title: 'Copia a mensagem para colar no WhatsApp' }, icone('copiar'), 'Copiar mensagem');
   copiar.addEventListener('click', (e) => {
     e.stopPropagation();
     executar(copiar, () => chamar('copiar', { texto: ler() }), 'Mensagem copiada — é só colar na conversa');
   });
   const zap = f.numero
-    ? h('button', { class: 'botao pequeno secundario', title: 'Abre a conversa com a mensagem escrita' }, icone('chat'), 'WhatsApp')
+    ? h('button', { class: `botao ${tamanho}`, title: 'Abre a conversa com a mensagem escrita' }, icone('chat'), 'Abrir no WhatsApp')
     : null;
   if (zap) {
     zap.addEventListener('click', (e) => {
@@ -186,7 +207,7 @@ function botoesFollowup(f, ler = () => f.texto) {
       chamar('abrirLink', { url: `https://wa.me/${f.numero}?text=${encodeURIComponent(ler())}` });
     });
   }
-  return h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, copiar, zap);
+  return h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, zap, copiar);
 }
 
 function botaoPix(ids) {
@@ -267,6 +288,14 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const hojeISO = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
 const dataCurta = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
 const mesCurto = (m) => `${MESES[Number(m.slice(5, 7)) - 1].slice(0, 3)}/${m.slice(2, 4)}`;
+/** Prazo como se fala: "há 3 dias", "hoje", "amanhã", "21 ago". */
+function prazoFalado(d, hoje) {
+  if (!d) return 'sem prazo';
+  const n = Math.round((Date.parse(`${d}T12:00Z`) - Date.parse(`${hoje}T12:00Z`)) / 86400000);
+  if (n < 0) return `há ${-n} ${n === -1 ? 'dia' : 'dias'}`;
+  return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : diaEMes(d);
+}
+const diaEMes = (d) => `${Number(d.slice(8, 10))} ${MESES[Number(d.slice(5, 7)) - 1].slice(0, 3)}`;
 const dataLonga = (d) => `${Number(d.slice(8, 10))} de ${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}`;
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const dinheiroDuplo = (v) => [v.unico ? real(v.unico) : '', v.mensal ? `${real(v.mensal)}/mês` : ''].filter(Boolean).join(' + ') || real(0);
@@ -278,79 +307,44 @@ const faixaTexto = (p) => {
 /** O que o CLIENTE vê numa opção: "a consultar" quando o valor sai depois do escopo. */
 const valorDaOpcao = (o) => (o.valor === null ? 'a consultar' : real(o.valor) + (o.recorrencia === 'mensal' ? '/mês' : ''));
 
-/** Número que sobe até o valor — o mesmo movimento do investimento na proposta. */
+/** Um número no elemento, já no formato dele. */
 function contar(el, alvo, formato) {
   el.textContent = formato(alvo);
-  const inicio = performance.now();
-  const duracao = 900;
-  const passo = (agora) => {
-    const k = Math.min(1, (agora - inicio) / duracao);
-    el.textContent = formato(alvo * (1 - Math.pow(1 - k, 3)));
-    if (k < 1) requestAnimationFrame(passo);
-    else el.textContent = formato(alvo);
-  };
-  requestAnimationFrame(passo);
   return el;
 }
 
-// ── relevo topográfico (o mesmo da proposta) ────────────────────────────────
-
 let enderecoLocal = null;
-
-function carregarRelevo() {
-  return new Promise((resolve) => {
-    const s = h('script', { src: `${enderecoLocal}/_app/topo.js` });
-    s.onload = () => resolve(Boolean(window.TOPO));
-    s.onerror = () => resolve(false);
-    document.head.append(s);
-  });
-}
-
-/** Anima uma canvas até ela sair da página. Sem relevo, o fundo escuro liso continua. */
-function animarRelevo(canvas) {
-  if (!window.TOPO || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const ctx = canvas.getContext('2d');
-  let inicio = null;
-  let ultimo = 0;
-  const quadro = (agora) => {
-    if (!canvas.isConnected) return;
-    requestAnimationFrame(quadro);
-    if (document.hidden || agora - ultimo < 40) return;
-    ultimo = agora;
-    if (inicio === null) inicio = agora;
-    const r = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const w = Math.round(r.width);
-    const hh = Math.round(r.height);
-    if (!w || !hh) return;
-    if (canvas.width !== Math.round(w * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(hh * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    try {
-      // Escala da janela inteira, não da canvas: as "ilhas" ficam do tamanho das da proposta.
-      window.TOPO.desenhar(ctx, w, hh, (agora - inicio) / 1000 + 40, Math.max(window.innerWidth / 1920, window.innerHeight / 1088));
-      canvas.classList.add('pronta');
-    } catch {
-      canvas.remove();
-    }
-  };
-  requestAnimationFrame(quadro);
-}
 
 // ── gaveta ───────────────────────────────────────────────────────────────────
 
 let aoFecharGaveta = null;
+/** As fichas que ficaram por baixo, da primeira à última: `{ ficha, classe, partes, rolagem }`. */
+let fichasPorBaixo = [];
 
 function fecharGaveta() {
   const aviso = aoFecharGaveta;
   aoFecharGaveta = null;
+  fichasPorBaixo = [];
   if (aviso) aviso();
   const g = document.getElementById('gaveta');
   g.hidden = true;
   g.replaceChildren();
   document.getElementById('fundo-gaveta').hidden = true;
+}
+
+/** Volta à ficha de baixo do jeito que ela estava; sem nenhuma, fecha. */
+function voltarGaveta() {
+  const antes = fichasPorBaixo.pop();
+  if (!antes) return fecharGaveta();
+  const aviso = aoFecharGaveta;
+  aoFecharGaveta = null;
+  if (aviso) aviso();
+  const g = document.getElementById('gaveta');
+  g.className = `${antes.classe} quieta`;
+  g.dataset.ficha = antes.ficha;
+  g.replaceChildren(...antes.partes);
+  const miolo = g.querySelector('.miolo');
+  if (miolo) miolo.scrollTop = antes.rolagem;
 }
 
 /**
@@ -379,6 +373,10 @@ function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, 
       fecharGaveta();
       resolve(texto);
     };
+    const desistir = () => {
+      respondido = true;
+      resolve(null);
+    };
 
     const ok = h('button', { class: 'botao chamar' }, icone('check'), confirmar);
     ok.addEventListener('click', () => {
@@ -387,10 +385,10 @@ function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, 
       responder(escolha ? { texto, escolhas: [...marcadas] } : texto);
     });
     const cancelar = h('button', { class: 'botao secundario' }, 'Cancelar');
-    cancelar.addEventListener('click', () => responder(null));
+    cancelar.addEventListener('click', voltarGaveta);
 
     campo.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (!multilinha || e.metaKey)) {
+      if (e.key === 'Enter' && (!multilinha || e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         ok.click();
       }
@@ -407,7 +405,7 @@ function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, 
             rascunho ? avisoDeRascunho(rascunho) : null)),
       ],
       pe: [cancelar, ok],
-      aoFechar: () => responder(null),
+      aoFechar: desistir,
     });
     setTimeout(() => campo.focus(), 60);
   });
@@ -565,17 +563,34 @@ const avisoDeRascunho = (r) =>
     ? h('p', { class: 'dica', style: { color: 'var(--verde)' } }, 'Recuperei o que você estava escrevendo da última vez. Salve para guardar de verdade.')
     : null;
 
+/**
+ * Uma ficha por cima da outra guarda a de baixo e ganha o Voltar. Não guarda a que esperava uma
+ * resposta (`aoFechar`): ela já foi respondida como "fechada". Abrir de novo uma ficha que está na
+ * pilha volta até ela, com o conteúdo novo.
+ */
 function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFechar = null }) {
+  const g = document.getElementById('gaveta');
+  const ficha = `${rotulo || ''}|${titulo}`;
   const anterior = aoFecharGaveta;
   aoFecharGaveta = null;
+  const naPilha = fichasPorBaixo.findIndex((x) => x.ficha === ficha);
+  const mesma = !g.hidden && g.dataset.ficha === ficha;
+  if (naPilha >= 0) fichasPorBaixo.length = naPilha;
+  else if (!g.hidden && !anterior && !mesma) {
+    const antes = g.querySelector('.miolo');
+    fichasPorBaixo.push({ ficha: g.dataset.ficha, classe: g.className, partes: [...g.childNodes], rolagem: antes ? antes.scrollTop : 0 });
+  }
   if (anterior) anterior();
-  const g = document.getElementById('gaveta');
   const rodape = [].concat(pe ?? []).filter(Boolean);
-  const canvas = h('canvas', { 'aria-hidden': 'true' });
-  g.className = `gaveta ${larga ? 'larga' : ''}`;
+  g.className = `gaveta ${larga ? 'larga' : ''} ${mesma || naPilha >= 0 ? 'quieta' : ''}`;
+  g.dataset.ficha = ficha;
+  g.setAttribute('aria-label', titulo);
   g.replaceChildren(
     ...[
-      h('header', { class: 'topo-gaveta' }, canvas, h('button', { class: 'icone fechar', title: 'Fechar', onclick: fecharGaveta }, icone('fechar')), rotulo && h('small', {}, rotulo), h('h2', {}, titulo), subtitulo && h('p', {}, subtitulo)),
+      h('header', { class: 'topo-gaveta' },
+        h('div', { class: 'texto' }, rotulo && h('small', {}, rotulo), h('h2', {}, titulo), subtitulo && h('p', {}, subtitulo)),
+        fichasPorBaixo.length ? h('button', { class: 'icone', title: 'Voltar', 'aria-label': 'Voltar', onclick: voltarGaveta }, icone('voltar')) : null,
+        h('button', { class: 'icone fechar', title: 'Fechar', 'aria-label': 'Fechar', onclick: fecharGaveta }, icone('fechar'))),
       h('div', { class: 'miolo' }, miolo),
       rodape.length ? h('footer', { class: 'pe' }, rodape) : null,
     ].filter(Boolean),
@@ -583,13 +598,12 @@ function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFe
   g.hidden = false;
   document.getElementById('fundo-gaveta').hidden = false;
   aoFecharGaveta = aoFechar;
-  animarRelevo(canvas);
   return g;
 }
 
 document.getElementById('fundo-gaveta').addEventListener('click', fecharGaveta);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !document.getElementById('gaveta').hidden) fecharGaveta();
+  if (e.key === 'Escape' && !document.getElementById('gaveta').hidden) voltarGaveta();
 });
 
 // ── busca ⌘K ─────────────────────────────────────────────────────────────────
@@ -628,11 +642,13 @@ async function comandosAgora() {
     for (const b of document.querySelectorAll('#gaveta button')) if (!b.disabled && b.offsetParent !== null) por('Na ficha aberta', nomeDoBotao(b), () => b.click());
   }
   for (const b of document.querySelectorAll('#conteudo button')) if (!b.disabled && b.offsetParent !== null) por('Nesta tela', nomeDoBotao(b), () => b.click());
-  for (const b of document.querySelectorAll('nav button[data-tela]')) por('Ir para', nomeDoBotao(b), () => irPara(b.dataset.tela));
-  for (const b of document.querySelectorAll('nav button[data-link]')) por('Ir para', b.title, () => b.click());
-  const [pj, cl] = await Promise.all([chamar('projetos', { status: null }).catch(() => null), chamar('clientes', {}).catch(() => null)]);
+  for (const b of document.querySelectorAll('.lateral button[data-tela]')) por('Ir para', b.title, () => irPara(b.dataset.tela));
+  for (const [tela, nome] of OPERACAO.slice(1)) por('Ir para', nome, () => irPara(tela));
+  for (const b of document.querySelectorAll('.lateral button[data-link]')) por('Ir para', b.title, () => b.click());
+  const [pj, cl, pp] = await Promise.all([chamar('projetos', { status: null }).catch(() => null), chamar('clientes', {}).catch(() => null), chamar('propostas').catch(() => null)]);
   for (const p of (pj && pj.lista) || []) por('Projeto', p.nome, () => irPara('projetos').then(() => abrirProjeto(p.id)));
   for (const c of (cl && cl.lista) || []) por('Cliente', c.empresa ? `${c.nome} · ${c.empresa}` : c.nome, () => irPara('clientes').then(() => abrirCliente(c.id)));
+  for (const p of Array.isArray(pp) ? pp : []) por('Proposta', `${p.numero}, ${[p.cliente.nome, p.cliente.empresa].filter(Boolean).join(' · ')}`, () => irPara('propostas').then(() => abrirProposta(p.numero)));
   return lista;
 }
 
@@ -641,7 +657,7 @@ let buscaAberta = null;
 async function abrirBusca() {
   if (buscaAberta) return buscaAberta.campo.focus();
   const antes = document.activeElement;
-  const campo = h('input', { type: 'text', placeholder: 'Buscar tela, botão, projeto ou cliente…', 'aria-label': 'Buscar' });
+  const campo = h('input', { type: 'text', placeholder: 'Buscar projeto, cliente, proposta, tela ou botão', 'aria-label': 'Buscar em tudo' });
   const lista = h('div', { class: 'busca-lista', role: 'listbox' });
   const fundo = h('div', { class: 'busca-fundo' }, h('div', { class: 'busca-caixa', role: 'dialog', 'aria-modal': 'true' }, campo, lista));
   let todos = [];
@@ -708,28 +724,57 @@ document.addEventListener('keydown', (e) => {
 const conteudo = document.getElementById('conteudo');
 let telaAtual = 'inicio';
 
-const DENTRO_DA_OPERACAO = ['mensais', 'portfolio', 'apresentacoes', 'briefing', 'documentos', 'servicos'];
+/** As áreas da Operação: cada uma é uma tela, e a fileira de abas liga todas. */
+const OPERACAO = [['operacao', 'Resumo'], ['mensais', 'Mensais'], ['portfolio', 'Portfólio'], ['apresentacoes', 'Apresentações'], ['briefing', 'Briefings'], ['documentos', 'Documentos'], ['servicos', 'Serviços']];
 
-async function irPara(nome, extra) {
-  telaAtual = nome;
-  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('ativo', b.dataset.tela === nome);
-  const submenu = document.getElementById('submenu-operacao');
-  if (submenu) submenu.hidden = nome !== 'operacao' && !DENTRO_DA_OPERACAO.includes(nome);
-  conteudo.replaceChildren(h('div', { class: 'carregando-tela' }));
-  try {
-    const tela = await TELAS[nome](extra);
-    if (telaAtual !== nome) return;
-    conteudo.replaceChildren(tela);
-    conteudo.scrollTop = 0;
-  } catch (erro) {
-    conteudo.replaceChildren(h('div', { class: 'tela' }, h('div', { class: 'vazio' }, h('strong', {}, 'Não consegui abrir esta tela'), erro.message)));
+function marcarNoMenu(nome) {
+  const item = OPERACAO.some(([t]) => t === nome) ? 'operacao' : nome;
+  for (const b of document.querySelectorAll('.lateral button[data-tela]')) {
+    b.classList.toggle('ativo', b.dataset.tela === item);
+    if (b.dataset.tela === item) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
   }
 }
 
-const recarregar = () => irPara(telaAtual);
+/** Os números do menu: o que pede você hoje e quantos projetos estão abertos. */
+async function contarNoMenu() {
+  const d = await chamar('inicio').catch(() => null);
+  if (!d) return;
+  const contas = { hoje: d.pendencias.length, projetos: d.painel.projetos.ativos };
+  for (const b of document.querySelectorAll('.lateral [data-conta]')) b.textContent = contas[b.dataset.conta] || '';
+}
+
+async function montarTela(nome, extra) {
+  const tela = await TELAS[nome](extra);
+  const topo = OPERACAO.some(([t]) => t === nome) && tela.querySelector('.cabeca');
+  if (topo) {
+    topo.querySelector('h1').textContent = 'Operação';
+    topo.after(h('div', { class: 'abas-tela' }, OPERACAO.map(([t, rotulo]) => h('button', { 'aria-current': t === nome ? 'page' : null, onclick: () => irPara(t) }, rotulo))));
+  }
+  return tela;
+}
+
+async function irPara(nome, extra, { ficarOnde = false } = {}) {
+  telaAtual = nome;
+  marcarNoMenu(nome);
+  const rolagem = ficarOnde ? conteudo.scrollTop : 0;
+  if (!ficarOnde) conteudo.replaceChildren(h('div', { class: 'carregando-tela' }));
+  try {
+    const tela = await montarTela(nome, extra);
+    if (telaAtual !== nome) return;
+    conteudo.replaceChildren(tela);
+    conteudo.scrollTop = rolagem;
+  } catch (erro) {
+    conteudo.replaceChildren(h('div', { class: 'tela' }, cabeca('Não consegui abrir esta tela'), nada('pensativo', 'Alguma coisa deu errado', erro.message)));
+  }
+  void contarNoMenu();
+}
+
+/** A mesma tela com os dados novos, sem piscar nem voltar para o alto. */
+const recarregar = () => irPara(telaAtual, undefined, { ficarOnde: true });
 
 function cabeca(titulo, subtitulo, acoes) {
-  return h('header', { class: 'cabeca' }, h('div', {}, h('h1', {}, titulo), subtitulo && h('p', {}, subtitulo), h('div', { class: 'traco' })), acoes && h('div', { class: 'acoes-cabeca' }, acoes));
+  return h('header', { class: 'cabeca' }, h('div', { class: 'titulo' }, h('h1', {}, titulo), subtitulo && h('p', {}, subtitulo)), acoes && h('div', { class: 'acoes-cabeca' }, acoes));
 }
 
 function faixaSitePendente() {
@@ -738,18 +783,17 @@ function faixaSitePendente() {
   return h('div', { class: 'faixa-aviso' }, h('span', {}, h('strong', {}, 'Imagem nova no portfólio. '), 'Ela só aparece no link do cliente depois de publicar o site.'), botao);
 }
 
-// ── INÍCIO ───────────────────────────────────────────────────────────────────
+// ── HOJE ─────────────────────────────────────────────────────────────────────
 
-const SIMBOLO_PENDENCIA = { aceite: 'dinheiro', vence: 'relogio', abriu: 'chat', 'nunca-abriu': 'link', venceu: 'refazer', depoimento: 'check', oportunidade: 'chat', reativar: 'refazer', mensalidade: 'dinheiro', demanda: 'documento' };
 const ROTULO_TOQUE = { 'proposta-d1': 'Dia seguinte', 'proposta-d3': '2º toque', 'proposta-d7': '1 semana', 'proposta-d14': '2 semanas', 'proposta-d30': 'Último toque', depoimento: 'Depoimento e indicação', oportunidade: 'Como está indo', reativar: 'Reativar' };
 
-function botoesToque(toqueId, depois) {
-  const feito = h('button', { class: 'botao pequeno secundario', title: 'Já falei com essa pessoa' }, icone('check'), 'Feito');
+function botoesToque(toqueId, depois, tamanho = 'pequeno') {
+  const feito = h('button', { class: `botao ${tamanho} secundario`, title: 'Já falei com essa pessoa' }, icone('check'), 'Feito');
   feito.addEventListener('click', (e) => {
     e.stopPropagation();
     executar(feito, () => chamar('toqueFeito', { id: toqueId }), 'Toque baixado').then((r) => r !== undefined && depois());
   });
-  const adiar = h('button', { class: 'botao pequeno secundario', title: 'Empurra três dias' }, icone('relogio'), 'Adiar');
+  const adiar = h('button', { class: `botao ${tamanho} secundario`, title: 'Empurra três dias' }, icone('relogio'), 'Adiar');
   adiar.addEventListener('click', (e) => {
     e.stopPropagation();
     executar(adiar, () => chamar('toqueAdiar', { id: toqueId, dias: 3 }), (q) => `Adiado para ${dataCurta(q)}`).then((r) => r !== undefined && depois());
@@ -757,165 +801,134 @@ function botoesToque(toqueId, depois) {
   return [feito, adiar];
 }
 
-async function telaInicio() {
-  const d = await chamar('inicio');
-  const n = d.numeros;
-  const horas = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Bahia', hour: 'numeric', hour12: false }));
-  const saudacao = horas < 5 ? 'Boa madrugada' : horas < 12 ? 'Bom dia' : horas < 18 ? 'Boa tarde' : 'Boa noite';
+/** Qual conversa está aberta em "Agora"; sem escolha, a primeira. */
+let conversaDeHoje = null;
+/** Quantas conversas aparecem embaixo da aberta antes do "Mostrar mais". */
+const CONVERSAS_A_VISTA = 2;
+const chaveDaConversa = (x) => `${x.tipo}|${x.toqueId || ''}|${x.numero || ''}`;
+const tituloDaConversa = (x) => (x.tipo === 'aceite' ? `Confirmar o fechamento: ${x.cliente}` : x.tipo === 'mensalidade' ? `Cobrar ${x.cliente}` : `Falar com ${x.cliente}`);
 
-  const selos = h('div', { class: 'grade quatro' },
-    h('div', { class: 'selo', style: { '--i': 0 } }, h('small', {}, 'Na mesa'), contar(h('strong'), n.naMesa.unico, real), h('span', {}, n.naMesa.mensal ? `+ ${real(n.naMesa.mensal)}/mês · ${n.ativas} ativas` : `${n.ativas} ${n.ativas === 1 ? 'proposta ativa' : 'propostas ativas'}`)),
-    h('div', { class: 'selo verde', style: { '--i': 1 } }, h('small', {}, 'Fechado'), contar(h('strong'), n.fechado.unico, real), h('span', {}, n.fechado.mensal ? `+ ${real(n.fechado.mensal)}/mês` : `${n.aprovadas} ${n.aprovadas === 1 ? 'aprovada' : 'aprovadas'}`)),
-    h('div', { class: 'selo grafite', style: { '--i': 2 } }, h('small', {}, 'Conversão'), n.conversao === null ? h('strong', {}, '—') : contar(h('strong'), n.conversao, (v) => `${Math.round(v)}%`), h('span', {}, n.conversao === null ? 'sem desfecho ainda' : `das ${n.aprovadas + n.recusadas + n.vencidas} com desfecho`)),
-    h('div', { class: 'selo grafite', style: { '--i': 3 } }, h('small', {}, 'Abertas pelo cliente'), h('strong', {}, `${n.abertasPeloCliente} de ${n.enviadas}`), h('span', {}, n.ticketMedioUnico ? `ticket médio ${real(n.ticketMedioUnico)}` : 'propostas enviadas')),
-  );
+function situacaoDaTarefa(t, rotulos) {
+  if (t.atrasada) return situacao('atrasada', t.etapa === 'com-cliente' ? 'Não respondeu' : 'Atrasada');
+  return situacao({ 'com-cliente': 'cliente', pronto: 'pronta', 'a-fazer': 'fila' }[t.etapa] || '', rotulos[t.etapa]);
+}
 
-  const lista = d.pendencias.length
-    ? d.pendencias.map((x, i) =>
-        h('div', { class: `pendencia p${x.prioridade}`, style: { '--i': i }, onclick: () => (x.demandaId ? abrirDemanda(x.projetoId, x.demandaId) : x.numero && abrirProposta(x.numero)) },
-          h('div', { class: 'bolinha' }, icone(SIMBOLO_PENDENCIA[x.tipo] || 'relogio')),
-          h('div', { style: { flex: '1' } },
-            h('strong', {}, [x.numero, x.cliente].filter(Boolean).join(' · ')),
-            h('span', {}, x.texto),
-            h('div', { class: 'botoes', style: { 'margin-top': '8px' } },
-              // Os botões da mensagem e os do toque na MESMA fileira: é um gesto só — mandar
-              // e baixar. [...] porque `children` é coleção viva: anexar o primeiro botão o
-              // tiraria de lá no meio da iteração.
-              x.followup ? [...botoesFollowup(x.followup).children] : [],
-              x.toqueId ? botoesToque(x.toqueId, recarregar) : []))))
-    : h('div', { class: 'vazio' }, h('strong', {}, 'Nada pendente'), 'Aberturas e aceites chegam quando você sincroniza.');
-
-  const pr = d.prospeccao;
-  const pct = pr.metaHoje ? Math.min(100, Math.round((pr.hoje / pr.metaHoje) * 100)) : 100;
-  const semana = pr.metaSemana ? Math.min(100, Math.round((pr.semana / pr.metaSemana) * 100)) : 0;
-  const contatos = h('section', { class: 'cartao', style: { '--i': 5 } },
-    h('h2', {}, 'Contatos'),
-    h('div', { class: 'medidor' },
-      h('div', { class: 'anel', style: { '--p': pct } }, h('div', {}, h('strong', {}, `${pr.hoje}/${pr.metaHoje}`), h('small', {}, 'hoje'))),
-      h('div', { style: { flex: '1' } },
-        h('strong', {}, pr.metaHoje ? (pr.hoje >= pr.metaHoje ? 'Meta do dia batida' : `Faltam ${pr.metaHoje - pr.hoje} ${pr.metaHoje - pr.hoje === 1 ? 'contato' : 'contatos'} hoje`) : 'Fim de semana'),
-        h('div', { class: 'barra' }, h('i', { style: { width: `${semana}%` } })),
-        h('small', {}, `${pr.semana} de ${pr.metaSemana} na semana (desde ${dataCurta(pr.desde).slice(0, 5)})`),
-        h('div', { style: { 'margin-top': '12px' } }, h('button', { class: 'botao pequeno', onclick: () => irPara('clientes') }, icone('mais'), 'Registrar contato')))));
-
-  /**
-   * O Início mostra só o que PEDE AÇÃO; a operação inteira tem aba própria (item 12).
-   */
-  const pedindo = d.linhasDoPainel.length
-    ? h('section', { class: 'cartao', style: { '--i': 6 } },
-        h('h2', {}, 'Pedindo ação'),
-        h('div', { class: 'pedindo' }, d.linhasDoPainel.slice(0, 6).map((l) =>
-          h('button', { class: `aviso-painel u${l.urgencia}`, onclick: () => irParaOperacao(l) }, h('b', {}, String(l.valor)), l.rotulo))),
-        h('button', { class: 'botao secundario pequeno', style: { 'margin-top': '10px' }, onclick: () => irPara('operacao') }, 'Ver a operação inteira'))
-    : null;
-
-  const proximos = d.proximosToques.length
-    ? h('section', { class: 'cartao', style: { '--i': 6 } },
-        h('h2', {}, 'Combinados para os próximos dias'),
-        h('ul', { class: 'historico' }, d.proximosToques.slice(0, 8).map((x) =>
-          h('li', {}, h('strong', {}, ROTULO_TOQUE[x.tipo] || x.rotulo), ` — ${x.cliente}`, h('small', {}, `${dataCurta(x.quando)}${x.propostaNumero ? ` · ${x.propostaNumero}` : ''}`)))),
-        h('p', { class: 'dica' }, 'Eles aparecem em "O que fazer hoje" no dia marcado.'))
-    : null;
-
-  const campoPergunta = h('input', { type: 'text', placeholder: 'quem precisa de mim hoje?' });
-  const resposta = h('div', {});
-  const mostrarResposta = (r) => {
+/** Uma tarefa em linha: concluir, abrir, situação e prazo. */
+function linhaDaTarefa(t, { hoje, rotulos }) {
+  const abrir_ = () => abrirDemanda(t.projetoId, t.id);
+  const concluir = h('button', { class: 'concluir', title: 'Concluir', 'aria-label': `Concluir ${t.titulo}` }, h('i', {}, icone('check')));
+  concluir.addEventListener('click', () => executar(concluir, () => chamar('projetoMover', { id: t.projetoId, demandaId: t.id, etapa: 'pronto' })).then((r) => {
     if (!r) return;
-    if (!r.entendeu) {
-      resposta.replaceChildren(
-        h('p', { class: 'dica' }, 'Ainda não sei responder isso. Sei estas:'),
-        h('div', { class: 'botoes' }, r.sugestoes.map((sug) => {
-          const b = h('button', { class: 'botao pequeno secundario' }, sug.rotulo);
-          b.addEventListener('click', () => chamar('assistente', { id: sug.id }).then(mostrarResposta));
-          return b;
-        })),
-      );
-      return;
-    }
-    resposta.replaceChildren(
-      h('h3', { style: { margin: '4px 0 8px' } }, r.titulo),
-      r.linhas.length
-        ? h('ul', { class: 'historico' }, r.linhas.map((l) => {
-            const item = h('li', {}, l.texto);
-            if (l.destino) {
-              item.style.cursor = 'pointer';
-              item.addEventListener('click', () => irParaOperacao({ destino: l.destino, filtro: l.filtro }));
-            }
-            return item;
-          }))
-        : h('p', { class: 'dica' }, r.vazio),
-    );
+    avisoComAcao(`Concluída: ${t.titulo}`, 'Abrir a tarefa', abrir_, 'abrir');
+    recarregar();
+  }));
+  return h('li', { class: 'linha tarefa' },
+    concluir,
+    h('div', {}, nomeLink(t.titulo, abrir_),
+      h('small', {}, [t.cliente, t.projeto, t.designerId ? t.quemFaz : '', t.prioridade !== 'normal' ? `prioridade ${t.prioridade}` : ''].filter(Boolean).join(' · '))),
+    situacaoDaTarefa(t, rotulos),
+    h('span', { class: `prazo ${t.atrasada ? 'perigo-texto' : ''}` }, prazoFalado(t.prazo, hoje)),
+    h('button', { class: 'botao pequeno secundario', onclick: abrir_ }, 'Abrir'));
+}
+
+function blocoAgora(x) {
+  const verProposta = x.numero ? h('button', { class: 'botao secundario', onclick: () => abrirProposta(x.numero) }, 'Ver a proposta') : null;
+  const confirmar = x.tipo === 'aceite' ? h('button', { class: 'botao' }, icone('check'), 'Confirmar') : null;
+  if (confirmar) confirmar.addEventListener('click', () => executar(confirmar, () => chamar('confirmar', { numero: x.numero, fechouPorFora: false }), 'Proposta aprovada').then((r) => r !== undefined && recarregar()));
+  // No aceite a ação é confirmar; a mensagem dele fica na ficha da proposta.
+  const mensagem = x.followup && !confirmar ? x.followup : null;
+  return h('div', { class: 'agora' },
+    h('h3', { tabindex: '-1' }, tituloDaConversa(x)),
+    h('p', { class: 'sub', style: { margin: 0 } }, `${maiuscula(x.texto)}${/[.?!]$/.test(x.texto) ? '' : '.'}`),
+    mensagem ? h('blockquote', {}, mensagem.texto) : null,
+    h('div', { class: 'botoes' }, confirmar, mensagem ? [...botoesFollowup(mensagem, undefined, '').children] : null, x.toqueId ? botoesToque(x.toqueId, recarregar, '') : null, verProposta));
+}
+
+function ladoDeHoje(d, pj, todas) {
+  const entregas = pj.lista.filter((p) => p.prazo && p.prazo >= d.hoje).sort((a, b) => a.prazo.localeCompare(b.prazo)).slice(0, 5);
+  const mesa = todas.filter((p) => p.estado === 'aberta').sort((a, b) => b.aceites.length - a.aceites.length || a.validaAte.localeCompare(b.validaAte));
+  const n = d.numeros;
+  const comDesfecho = n.aprovadas + n.recusadas + n.vencidas;
+  const pr = d.prospeccao;
+  return h('aside', { class: 'lado' },
+    entregas.length ? grupo('Próximas entregas', emLinhas(entregas.map((p) => [
+      h('span', { class: 'data' }, diaEMes(p.prazo)),
+      h('div', { class: 'estica' }, nomeLink(p.cliente.split(' · ').pop(), () => abrirProjeto(p.id))),
+      h('span', { class: 'fim', title: 'tarefas prontas' }, `${p.andamento.prontas}/${p.andamento.total}`)]))) : null,
+    mesa.length ? grupo('Propostas na mesa', emLinhas(mesa.slice(0, 3).map((p) => [
+      h('div', { class: 'estica' }, nomeLink(p.cliente.empresa || p.cliente.nome, () => abrirProposta(p.numero)), h('small', {}, p.aceites.length ? 'aceitou' : p.prazoTexto)),
+      h('strong', { class: 'fim' }, semCentavos(faixaTexto(p)))])), { fim: semCentavos(dinheiroDuplo(n.naMesa)) }) : null,
+    d.recentes.some((x) => x.total) ? grupo('Continue de onde parou', emLinhas(d.recentes.filter((x) => x.total).slice(0, 2).map((x) => [
+      h('div', { class: 'estica' }, nomeLink(x.nome, () => abrirProjeto(x.id)), h('small', {}, x.cliente)),
+      h('span', { class: 'fim', title: 'tarefas prontas' }, `${x.prontas}/${x.total}`)]))) : null,
+    grupo('Vendas até aqui', emLinhas([
+      [h('span', { class: 'estica' }, 'Fechado'), h('strong', { class: 'fim' }, semCentavos(dinheiroDuplo(n.fechado)))],
+      comDesfecho ? [h('span', { class: 'estica' }, 'Aprovadas'), h('strong', { class: 'fim' }, `${n.aprovadas} de ${comDesfecho}`)] : null,
+    ].filter(Boolean))),
+    grupo('Contatos', emLinhas([
+      [h('span', { class: 'estica' }, 'Hoje'), h('strong', { class: 'fim' }, pr.metaHoje ? `${pr.hoje} de ${pr.metaHoje}` : String(pr.hoje))],
+      [h('span', { class: 'estica' }, 'Na semana'), h('strong', { class: 'fim' }, `${pr.semana} de ${pr.metaSemana}`)],
+    ]), { fim: h('button', { class: 'link-suave', onclick: () => irPara('clientes') }, 'Registrar') }));
+}
+
+async function telaInicio() {
+  const [d, pj, todas] = await Promise.all([chamar('inicio'), chamar('projetos'), chamar('propostas')]);
+  const conversas = d.pendencias.filter((x) => x.tipo !== 'demanda');
+  // A régua do que é "para hoje" é a do núcleo; aqui só se busca a tarefa inteira.
+  const deHoje = new Set(d.pendencias.filter((x) => x.tipo === 'demanda').map((x) => `${x.projetoId}/${x.demandaId}`));
+  const tarefas = pj.todasDemandas.filter((t) => deHoje.has(`${t.projetoId}/${t.id}`));
+  const semana = new Date(`${d.hoje}T12:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'UTC' }).replace('-feira', '');
+
+  const busca = h('input', { type: 'search', placeholder: 'Buscar', 'aria-label': 'Buscar nesta tela' });
+  const miolo = h('div', {});
+  let todasAsConversas = false;
+  const casa = (...partes) => {
+    const onde = semAcento(partes.join(' '));
+    return semAcento(busca.value).trim().split(/\s+/).every((p) => onde.includes(p));
   };
-  const perguntarAoApp = () => chamar('assistente', { texto: campoPergunta.value }).then(mostrarResposta);
-  campoPergunta.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') perguntarAoApp();
-  });
-  const botaoPerguntar = h('button', { class: 'botao pequeno' }, icone('chat'), 'Perguntar');
-  botaoPerguntar.addEventListener('click', perguntarAoApp);
-
-  const atalhosAssistente = h('div', { class: 'botoes', style: { 'margin-top': '8px' } },
-    [['atencao-hoje', 'Hoje'], ['atrasados', 'Atrasados'], ['sem-resposta', 'Sem resposta']].map(([id, rotulo]) => {
-      const b = h('button', { class: 'botao pequeno secundario' }, rotulo);
-      b.addEventListener('click', () => chamar('assistente', { id }).then(mostrarResposta));
-      return b;
-    }));
-
-  const assistenteCartao = h('section', { class: 'cartao', style: { '--i': 5 } },
-    h('h2', {}, 'Perguntar'),
-    h('label', { class: 'campo' }, '', campoPergunta),
-    h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, botaoPerguntar, ...atalhosAssistente.children),
-    resposta);
-
-  const meuCartao = d.meu && d.meu.placar
-    ? (() => {
-        const p = d.meu.placar;
-        const abrir_ = h('button', { class: 'botao pequeno secundario' }, 'Ver os meus');
-        abrir_.addEventListener('click', () => chamar('assistente', { id: 'meu' }).then(mostrarResposta));
-        return h('section', { class: 'cartao', style: { '--i': 3 } },
-          h('h2', {}, 'É seu'),
-          h('p', { class: p.entregas ? 'dica' : 'dica perigo-texto' }, p.frase),
-          h('ul', { class: 'painel' }, d.meu.projetos.filter((x) => x.status === 'aberto').map((x) =>
-            h('li', {}, h('strong', {}, x.nome), h('span', { class: x.atrasadas || x.parado >= 7 ? 'perigo-texto' : '' },
-              `${x.atrasadas ? `${x.atrasadas} atrasadas · ` : ''}${x.semPrazo ? `${x.semPrazo} sem data · ` : ''}parado há ${x.parado}d`)))),
-          h('div', { class: 'botoes', style: { 'margin-top': '10px' } }, abrir_));
-      })()
-    : null;
-
-  const recentes = (d.recentes || []).length
-    ? h('section', { class: 'cartao', style: { '--i': 2, 'margin-top': '18px' } },
-        h('div', { class: 'cabeca-biblioteca' },
-          h('h2', {}, 'Continue de onde parou'),
-          h('button', { class: 'botao pequeno secundario', onclick: () => irPara('projetos') }, 'Ver tudo')),
-        h('div', { class: 'grade tres' }, d.recentes.map((x, i) => {
-          const abrirIsso = () => { filtroProjetos.aberto = x.id; return irPara('projetos'); };
-          const pct = x.total ? Math.round((x.prontas / x.total) * 100) : 0;
-          return h('div', { class: 'cartao-contrato', style: { '--i': i }, onclick: abrirIsso },
-            h('div', { class: 'topo' },
-              h('div', {}, h('strong', {}, x.nome), h('span', {}, [x.cliente, 'projeto'].filter(Boolean).join(' · '))),
-              h('div', { style: { 'text-align': 'right' } }, h('strong', {}, `${pct}%`))),
-            h('div', { style: { 'margin-top': '10px' } }, h('div', { class: 'barra' }, h('i', { style: { width: `${pct}%` } }))),
-            h('div', { class: 'linha-ciclo' },
-              x.pessoal ? h('span', { class: 'etiqueta alerta' }, 'seu') : null,
-              x.atrasadas ? h('span', { class: 'etiqueta perigo' }, `${x.atrasadas} atrasada(s)`) : null,
-              x.total !== undefined ? h('span', { class: 'etiqueta' }, `${x.prontas}/${x.total} prontas`) : null));
-        })))
-    : null;
+  const desenhar = () => {
+    const falar = conversas.filter((x) => casa(tituloDaConversa(x), x.texto, x.numero));
+    const vistas = tarefas.filter((t) => casa(t.titulo, t.cliente, t.projeto));
+    const aberta = falar.find((x) => chaveDaConversa(x) === conversaDeHoje) || falar[0];
+    const outras = falar.filter((x) => x !== aberta);
+    const aVista = todasAsConversas ? outras : outras.slice(0, CONVERSAS_A_VISTA);
+    const lista = (titulo, quais) => (quais.length ? grupo(titulo, h('ul', { class: 'linhas' }, quais.map((t) => linhaDaTarefa(t, { hoje: d.hoje, rotulos: pj.rotulos }))), { conta: String(quais.length) }) : null);
+    const partes = [
+      aberta ? grupo('Agora', [
+        blocoAgora(aberta),
+        outras.length ? h('ul', { class: 'linhas', style: { 'margin-top': '10px' } }, aVista.map((x) => h('li', { class: 'linha' },
+          h('div', { class: 'estica' }, h('strong', {}, tituloDaConversa(x)), h('small', {}, maiuscula(x.texto))),
+          h('button', {
+            class: 'botao pequeno secundario',
+            'aria-label': `Abrir: ${tituloDaConversa(x)}`,
+            onclick: () => { conversaDeHoje = chaveDaConversa(x); desenhar(); miolo.querySelector('.agora h3').focus(); },
+          }, 'Abrir')))) : null,
+        outras.length > aVista.length ? h('button', { class: 'link-suave', style: { 'margin-top': '6px' }, onclick: () => { todasAsConversas = true; desenhar(); } }, `Mostrar mais ${outras.length - aVista.length}`) : null,
+      ], { conta: falar.length > 1 ? String(falar.length) : null }) : null,
+      lista('Atrasadas', vistas.filter((t) => t.atrasada)),
+      lista('Para hoje', vistas.filter((t) => !t.atrasada)),
+    ].filter(Boolean);
+    if (partes.length) return miolo.replaceChildren(...partes);
+    const entrega = pj.lista.filter((p) => p.prazo && p.prazo >= d.hoje).sort((a, b) => a.prazo.localeCompare(b.prazo))[0];
+    miolo.replaceChildren(busca.value.trim()
+      ? nada('pensativo', 'Nada com esse nome hoje.', 'Procure em tudo com ⌘K ou Ctrl+K, ou limpe a busca.', h('button', { class: 'botao secundario', onclick: () => { busca.value = ''; desenhar(); busca.focus(); } }, 'Limpar a busca'))
+      : !todas.length && !pj.lista.length
+        ? nada('parado', 'Comece pela primeira proposta.', 'Quando o cliente fecha, o projeto nasce e as tarefas aparecem aqui.', h('button', { class: 'botao', onclick: () => novaProposta() }, 'Nova proposta'))
+        : nada('feliz', 'Tudo resolvido por hoje.', entrega ? `A próxima entrega é ${entrega.nome}, de ${entrega.cliente}: ${prazoFalado(entrega.prazo, d.hoje)}.` : 'Aberturas e aceites chegam quando você sincroniza.'));
+  };
+  busca.addEventListener('input', desenhar);
+  desenhar();
 
   return h('div', { class: 'tela' },
-    cabeca(MARCA_DO_APP.primeiroNome ? `${saudacao}, ${MARCA_DO_APP.primeiroNome}` : saudacao, dataLonga(d.hoje), [
-      h('button', { class: 'botao secundario', onclick: () => irPara('clientes') }, 'Clientes'),
-      h('button', { class: 'botao secundario', onclick: () => registrarVenda() }, icone('dinheiro'), 'Fechou por fora'),
+    cabeca('Hoje', `${semana}, ${Number(d.hoje.slice(8))} de ${MESES[Number(d.hoje.slice(5, 7)) - 1]}`, [
+      busca,
+      h('button', { class: 'botao secundario', onclick: () => registrarVenda() }, 'Fechou por fora'),
       h('button', { class: 'botao chamar', onclick: () => novaProposta() }, icone('mais'), 'Nova proposta'),
     ]),
-    d.sitePendente ? faixaSitePendente() : null,
     MARCA_DO_APP.nome ? null : h('section', { class: 'cartao', style: { 'margin-bottom': '18px' } },
       h('h2', {}, 'Comece pela sua marca'),
-      h('p', { class: 'dica' }, 'Nome, WhatsApp, Pix e Instagram ainda estão em branco. Copie marca.exemplo.json para marca.local.json, na pasta do app, preencha e abra de novo. O GUIA-DA-IA.md mostra o passo a passo.')),
-    selos,
-    recentes,
-    h('div', { class: 'grade duas', style: { 'margin-top': '18px' } },
-      h('section', { class: 'cartao', style: { '--i': 4 } }, h('h2', {}, 'O que fazer hoje'), lista),
-      h('div', { class: 'coluna-cartoes' }, meuCartao, assistenteCartao, contatos, pedindo, proximos)));
+      h('p', { class: 'dica', style: { margin: 0 } }, 'Nome, WhatsApp, Pix e Instagram ainda estão em branco. Copie marca.exemplo.json para marca.local.json, na pasta do app, preencha e abra de novo. O GUIA-DA-IA.md mostra o passo a passo.')),
+    h('div', { class: 'duas-colunas' }, miolo, ladoDeHoje(d, pj, todas)));
 }
 
 // ── PROPOSTAS ────────────────────────────────────────────────────────────────
@@ -933,8 +946,7 @@ function etiquetaPrazo(p) {
 async function telaPropostas() {
   const todas = await chamar('propostas');
   const doGrupo = todas.filter((p) => p.estado === grupoPropostas);
-  const abas = h('div', { class: 'abas' }, GRUPOS.map(([estado, nome]) =>
-    h('button', { class: estado === grupoPropostas ? 'ativo' : '', onclick: () => { grupoPropostas = estado; recarregar(); } }, nome, h('b', {}, todas.filter((p) => p.estado === estado).length))));
+  const abas = filtrosComConta(GRUPOS.map(([estado, nome]) => [estado, nome, todas.filter((p) => p.estado === estado).length]), grupoPropostas, (estado) => { grupoPropostas = estado; recarregar(); });
 
   const linhas = doGrupo.length
     ? doGrupo.map((p, i) =>
@@ -943,8 +955,8 @@ async function telaPropostas() {
           h('div', { class: 'quem' }, h('strong', {}, p.cliente.nome), h('span', {}, [p.cliente.empresa, p.tipo === 'personalizada' ? 'personalizada' : ''].filter(Boolean).join(' · ') || `enviada em ${dataCurta(p.enviadaEm)}`)),
           h('div', { class: 'opcoes-mini' }, p.opcoes.map((o) => h('span', { class: 'etiqueta azul' }, `${o.nome} · ${valorDaOpcao(o)}`))),
           h('div', { class: 'estado-mini' },
-            h('div', { class: 'linha' }, p.noAr ? h('span', { class: 'etiqueta verde no-ar' }, 'no ar') : null, etiquetaPrazo(p)),
-            h('div', { class: 'linha' },
+            h('div', { class: 'linha-de-etiquetas' }, p.noAr ? h('span', { class: 'etiqueta verde no-ar' }, 'no ar') : null, etiquetaPrazo(p)),
+            h('div', { class: 'linha-de-etiquetas' },
               p.visitas ? h('span', { class: 'etiqueta' }, icone('olho'), `${p.visitas.total}`) : null,
               p.aceites.length && (p.estado === 'aberta' || p.estado === 'vencida') ? h('span', { class: 'etiqueta verde' }, icone('dinheiro'), 'aceite recebido') : null))))
     : h('div', { class: 'vazio' }, h('strong', {}, 'Nenhuma proposta aqui'), grupoPropostas === 'aberta' ? 'Gere uma nova e publique para receber o link.' : '');
@@ -965,7 +977,7 @@ async function abrirProposta(numero) {
   const atualizar = async () => {
     await abrirProposta(numero);
     if (telaAtual === 'propostas' || telaAtual === 'inicio') {
-      const tela = await TELAS[telaAtual]().catch(() => null);
+      const tela = await montarTela(telaAtual).catch(() => null);
       if (tela) conteudo.replaceChildren(tela);
     }
   };
@@ -1911,14 +1923,43 @@ function irParaOperacao(l) {
   return irPara(l.destino);
 }
 
+/** Pergunte ao app: as perguntas que ele sabe responder com o que está na base. */
+async function abrirPerguntas(id = null) {
+  const campo = h('input', { type: 'text', placeholder: 'quem precisa de mim hoje?' });
+  const resposta = h('div', { 'aria-live': 'polite' });
+  const botoesDe = (sugestoes) => h('div', { class: 'opcoes-empilhadas' }, sugestoes.map((s) =>
+    h('button', { class: 'botao secundario', onclick: () => chamar('assistente', { id: s.id }).then(mostrar) }, s.rotulo)));
+  const mostrar = (r) => {
+    if (!r) return;
+    if (!r.entendeu) return resposta.replaceChildren(h('p', { class: 'dica', style: { margin: '0 0 8px' } }, campo.value.trim() ? 'Ainda não sei responder isso. Sei estas:' : 'Sei responder estas:'), botoesDe(r.sugestoes));
+    resposta.replaceChildren(grupo(r.titulo, r.linhas.length
+      ? emLinhas(r.linhas.map((l) => [h('div', { class: 'estica' }, l.destino ? nomeLink(l.texto, () => { fecharGaveta(); irParaOperacao({ destino: l.destino, filtro: l.filtro }); }) : l.texto)]))
+      : h('p', { class: 'dica', style: { margin: 0 } }, r.vazio)),
+    h('button', { class: 'botao pequeno secundario', onclick: () => { campo.value = ''; perguntar_(); } }, 'Outra pergunta'));
+  };
+  const perguntar_ = () => chamar('assistente', { texto: campo.value }).then(mostrar).catch((erro) => aviso(erro.message, 'erro'));
+  campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') perguntar_(); });
+  abrirGaveta({
+    titulo: 'Perguntar',
+    subtitulo: 'O app responde com o que está na sua base',
+    miolo: [
+      h('div', { class: 'linha-acao', style: { margin: '0 0 18px' } }, h('label', { class: 'campo' }, 'Sua pergunta', campo), h('button', { class: 'botao', onclick: perguntar_ }, 'Perguntar')),
+      resposta,
+    ],
+  });
+  if (id) mostrar(await chamar('assistente', { id }));
+  else perguntar_();
+  campo.focus();
+}
+
 async function telaOperacao() {
   const d = await chamar('inicio');
   const p = d.painel;
 
-  const bloco = (titulo, destino, linhas, i) => {
-    const el = h('section', { class: 'cartao bloco-operacao', style: { '--i': i } },
-      h('h2', {}, titulo),
-      h('ul', { class: 'painel' }, linhas.filter(Boolean).map(([rotulo, valor, alerta]) =>
+  const bloco = (titulo, destino, linhas) => {
+    const el = h('section', { class: 'cartao bloco-operacao' },
+      h('h2', {}, nomeLink(titulo, null)),
+      h('ul', { class: 'painel' }, linhas.map(([rotulo, valor, alerta]) =>
         h('li', {}, h('strong', {}, rotulo), h('span', { class: alerta ? 'perigo-texto' : '' }, valor)))));
     el.addEventListener('click', () => irParaOperacao({ destino }));
     return el;
@@ -1929,10 +1970,11 @@ async function telaOperacao() {
       ['Propostas abertas', String(p.vendas.abertas)],
       ['Na mesa', p.vendas.naMesa.unico || p.vendas.naMesa.mensal ? dinheiroDuplo(p.vendas.naMesa) : '—'],
       ['Aceites para confirmar', String(p.vendas.aguardandoAceite), p.vendas.aguardandoAceite > 0],
+      ['Valor médio', d.numeros.ticketMedioUnico ? real(d.numeros.ticketMedioUnico) : '—'],
       ['Abertas pelo cliente', `${p.vendas.abertasPeloCliente} de ${p.vendas.enviadas}`],
       ['Conversão', p.vendas.conversao === null ? '—' : `${p.vendas.conversao}%`],
       ['Clientes novos na fila', String(p.vendas.clientesNovos)],
-    ], 0),
+    ]),
     bloco('Produção', 'projetos', [
       ['Projetos ativos', String(p.projetos.ativos)],
       ['Demandas abertas', String(p.projetos.demandasAbertas)],
@@ -1940,7 +1982,7 @@ async function telaOperacao() {
       ['Atrasadas', String(p.projetos.atrasadas), p.projetos.atrasadas > 0],
       ['Em revisão interna', String(p.projetos.emRevisao)],
       ['Esperando o cliente', String(p.projetos.aguardandoCliente)],
-    ], 1),
+    ]),
     bloco('Equipe', 'equipe', [
       ['Comigo', String(p.delegacao.comigo)],
       ['Com designers', String(p.delegacao.comDesigners)],
@@ -1948,41 +1990,60 @@ async function telaOperacao() {
       ['Lotados', String(p.delegacao.lotados), p.delegacao.lotados > 0],
       ['Atrasadas com eles', String(p.delegacao.atrasadasComEles), p.delegacao.atrasadasComEles > 0],
       ['A pagar', real(p.delegacao.aPagar)],
-    ], 2),
+    ]),
     bloco('Dinheiro', 'mensais', [
       ['A receber de projetos', real(p.dinheiro.aReceberDeProjetos)],
       ['Recorrente por mês', real(p.dinheiro.recorrenteAtivo)],
       ['Previsto este mês', real(p.dinheiro.previstoNoMes)],
       ['Recebido este mês', real(p.dinheiro.recebidoNoMes)],
       ['Mensalidades em atraso', real(p.dinheiro.mensalidadesEmAtraso), p.dinheiro.mensalidadesEmAtraso > 0],
-    ], 3),
+    ]),
     bloco('Pós-venda', 'clientes', [
       ['Clientes em pós-venda', String(p.posVenda.emPosVenda)],
       ['Recorrentes', String(p.posVenda.recorrentes)],
       ['Depoimentos para pedir', String(p.posVenda.depoimentos), p.posVenda.depoimentos > 0],
       ['Oportunidades', String(p.posVenda.oportunidades)],
       ['Para reativar', String(p.posVenda.paraReativar)],
-    ], 4),
+    ]),
     bloco('Hoje', 'inicio', [
       ['Pendências do dia', String(p.hojeTem), p.hojeTem > 0],
       ['Contatos hoje', `${d.prospeccao.hoje}/${d.prospeccao.metaHoje}`],
       ['Contatos na semana', `${d.prospeccao.semana}/${d.prospeccao.metaSemana}`],
       ['Envios esperando resposta', String(p.projetos.enviosNoAr)],
-    ], 5),
+    ]),
   );
 
+  const meu = d.meu && d.meu.placar
+    ? grupo('Projeto seu', [
+        emLinhas(d.meu.projetos.filter((x) => x.status === 'aberto').map((x) => [
+          h('div', { class: 'estica' }, nomeLink(x.nome, () => abrirProjeto(x.id)),
+            h('small', { class: x.atrasadas || x.parado >= 7 ? 'perigo-texto' : '' }, [x.atrasadas ? `${x.atrasadas} atrasadas` : '', x.semPrazo ? `${x.semPrazo} sem data` : '', `parado há ${x.parado} ${x.parado === 1 ? 'dia' : 'dias'}`].filter(Boolean).join(' · ')))])),
+        h('p', { class: d.meu.placar.entregas ? 'sub' : 'sub perigo-texto', style: { margin: '8px 0 0' } }, d.meu.placar.frase),
+      ], { fim: h('button', { class: 'link-suave', onclick: () => abrirPerguntas('meu') }, 'Ver os meus') })
+    : null;
+  const combinados = d.proximosToques.length
+    ? grupo('Próximos contatos combinados', emLinhas(d.proximosToques.slice(0, 8).map((x) => [
+        h('span', { class: 'data' }, diaEMes(x.quando)),
+        h('div', { class: 'estica' }, nomeLink(x.cliente, () => abrirCliente(x.clienteId)), h('small', {}, [ROTULO_TOQUE[x.tipo] || x.rotulo, x.propostaNumero].filter(Boolean).join(' · ')))])))
+    : null;
+
   return h('div', { class: 'tela' },
-    cabeca('Minha operação', dataLonga(d.hoje), [
+    cabeca('Operação', '', [
       h('button', { class: 'botao secundario', onclick: () => perguntarSobre({ titulo: 'Minha operação' }) }, icone('chat'), 'Perguntar ao Claude'),
-      h('button', { class: 'botao secundario', onclick: () => irPara('inicio') }, 'O que fazer hoje'),
+      h('button', { class: 'botao secundario', onclick: () => abrirPerguntas() }, 'Perguntar'),
     ]),
     d.linhasDoPainel.length
-      ? h('section', { class: 'cartao', style: { '--i': 0, 'margin-bottom': '18px' } },
-          h('h2', {}, 'Pedindo ação'),
-          h('div', { class: 'pedindo' }, d.linhasDoPainel.map((l) =>
-            h('button', { class: `aviso-painel u${l.urgencia}`, onclick: () => irParaOperacao(l) }, h('b', {}, String(l.valor)), l.rotulo))))
-      : h('div', { class: 'vazio', style: { 'margin-bottom': '18px' } }, h('strong', {}, 'Nada pedindo ação'), 'Sua operação está em dia.'),
-    blocos);
+      ? grupo('Pede ação agora', h('div', { class: 'pedindo' }, d.linhasDoPainel.map((l) =>
+          h('button', { class: `aviso-painel u${l.urgencia}`, onclick: () => irParaOperacao(l) }, h('b', {}, String(l.valor)), l.rotulo))))
+      : null,
+    numerosEmFila([
+      ['Na mesa', semCentavos(dinheiroDuplo(p.vendas.naMesa))],
+      ['A receber de projetos', semCentavos(real(p.dinheiro.aReceberDeProjetos))],
+      ['Por mês', semCentavos(real(p.dinheiro.recorrenteAtivo))],
+      ['Demandas abertas', String(p.projetos.demandasAbertas)],
+    ]),
+    meu || combinados ? h('div', { class: 'grade duas' }, combinados, meu) : null,
+    abreEFecha('Todos os números', blocos));
 }
 
 // ── PROJETOS E DEMANDAS ──────────────────────────────────────────────────────
@@ -3454,10 +3515,15 @@ async function telaConfiguracoes() {
   copiarBase.addEventListener('click', () => executar(copiarBase, () => chamar('copiar', { texto: c.dados.base }), 'Caminho copiado'));
 
   return h('div', { class: 'tela' },
-    cabeca('Configurações', 'Preferências e estado do sistema.', []),
-    h('section', { class: 'cartao', style: { '--i': 0 } },
+    cabeca('Ajustes', 'Este computador e as contas ligadas'),
+    h('section', { class: 'cartao' },
+      h('h2', {}, 'Sua marca'),
+      linha('Nome', c.marca.nome || 'em branco'),
+      c.marca.instagram ? linha('Instagram', c.marca.instagram, c.marca.instagramUrl ? h('button', { class: 'botao pequeno secundario', onclick: () => chamar('abrirLink', { url: c.marca.instagramUrl }) }, icone('abrir'), 'Abrir') : null) : null,
+      h('p', { class: 'dica' }, 'É o que o cliente vê na proposta, no briefing e na aprovação. Os dados ficam em marca.local.json, na pasta do app; mudou, feche e abra de novo.')),
+    h('section', { class: 'cartao', style: { 'margin-top': '14px' } },
       h('h2', {}, 'Aparência'),
-      h('p', { class: 'dica' }, 'O botão de tema no pé da barra lateral troca entre claro e escuro. A escolha fica neste computador, não na base.')),
+      h('p', { class: 'dica' }, 'O botão de tema no pé do menu troca entre claro e escuro. A escolha fica neste computador, não na base.')),
     h('section', { class: 'cartao', style: { '--i': 1, 'margin-top': '14px' } },
       h('h2', {}, 'Onde os dados moram'),
       linha('Pasta de dados', c.dados.pasta, abrirPasta),
@@ -3474,7 +3540,10 @@ async function telaConfiguracoes() {
       h('p', { class: 'dica' }, 'Proposta, briefing e aprovação sobem para este endereço; as imagens do portfólio vão com o site.')),
     await cartaoEntreComputadores(),
     await cartaoAtualizacao(),
-    await cartaoGoogle());
+    await cartaoGoogle(),
+    h('section', { class: 'cartao', style: { 'margin-top': '14px' } },
+      h('h2', {}, 'Sobre'),
+      h('button', { class: 'link-suave', onclick: () => chamar('abrirLink', { url: 'https://www.instagram.com/angelogabrieldesigner/' }) }, 'Desenvolvido por Ângelo Gabriel Designer')));
 }
 
 async function cartaoAtualizacao() {
@@ -4464,7 +4533,7 @@ function novoServico(categorias) {
 
 const TELAS = { inicio: telaInicio, configuracoes: telaConfiguracoes, operacao: telaOperacao, documentos: telaDocumentos, apresentacoes: telaApresentacao, propostas: telaPropostas, clientes: telaClientes, projetos: telaProjetos, calendario: telaCalendario, mensais: telaMensais, portfolio: telaPortfolio, briefing: telaBriefing, servicos: telaServicos };
 
-for (const b of document.querySelectorAll('nav button[data-tela]')) b.addEventListener('click', () => irPara(b.dataset.tela));
+for (const b of document.querySelectorAll('.lateral button[data-tela]')) b.addEventListener('click', () => irPara(b.dataset.tela));
 for (const b of document.querySelectorAll('[data-link]')) b.addEventListener('click', () => chamar('abrirLink', { url: b.dataset.link }));
 
 /**
@@ -4476,6 +4545,8 @@ for (const tipo of ['dragover', 'drop']) {
     if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
   });
 }
+
+document.getElementById('abrir-busca').addEventListener('click', () => void abrirBusca());
 
 const botaoSincronizar = document.getElementById('sincronizar');
 botaoSincronizar.addEventListener('click', async () => {
@@ -4499,8 +4570,9 @@ if (window.design.aoAbrirProjeto) window.design.aoAbrirProjeto(({ projetoId, bri
 if (window.design.aoPedirRecarga) window.design.aoPedirRecarga(() => recarregar());
 
 (async () => {
+  document.body.classList.toggle('no-mac', /Mac/.test(navigator.platform));
   enderecoLocal = await chamar('endereco');
-  vestirMarca((await chamar('configuracoes')).marca);
+  MARCA_DO_APP = (await chamar('configuracoes')).marca;
   irPara('inicio');
   /**
    * A escolha fica no navegador do app — é preferência de máquina, não dado de negócio, e por
@@ -4511,11 +4583,11 @@ if (window.design.aoPedirRecarga) window.design.aoPedirRecarga(() => recarregar(
     document.body.classList.toggle('escuro', escuro);
     if (botaoTema) botaoTema.querySelector('span').textContent = escuro ? 'Tema claro' : 'Tema escuro';
   };
-  let temaEscuro = false;
+  let temaEscuro = true;
   try {
-    temaEscuro = localStorage.getItem('tema') === 'escuro';
+    temaEscuro = localStorage.getItem('tema') !== 'claro';
   } catch {
-    /* navegador sem armazenamento: segue no claro */
+    /* navegador sem armazenamento: segue no escuro */
   }
   aplicarTema(temaEscuro);
   if (botaoTema) {
@@ -4529,6 +4601,4 @@ if (window.design.aoPedirRecarga) window.design.aoPedirRecarga(() => recarregar(
       }
     });
   }
-
-  if (await carregarRelevo()) animarRelevo(document.querySelector('.lateral .topografia'));
 })();

@@ -21,13 +21,15 @@ const arquivos = (dir) => fs.readdirSync(path.join(RAIZ, dir), { withFileTypes: 
 
 /** Os botões do menu, com o mínimo do DOM que as linhas do app.js usam. */
 function menu() {
-  const nav = HTML.slice(HTML.indexOf('<nav>'), HTML.indexOf('</nav>'));
+  const nav = HTML.slice(HTML.indexOf('<nav '), HTML.indexOf('</aside>'));
   return [...nav.matchAll(/<button ([^>]*)>([\s\S]*?)<\/button>/g)].map(([, atributos, miolo]) => {
     const at = Object.fromEntries([...atributos.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
     const b = {
       at, dataset: { tela: at['data-tela'], link: at['data-link'] }, textContent: miolo.replace(/<[^>]+>/g, ''), ativo: false, cliques: [],
       title: at.title || '',
       getAttribute: (n) => at[n] || null,
+      setAttribute() {},
+      removeAttribute() {},
       addEventListener: (_, f) => b.cliques.push(f),
       click: () => b.cliques.forEach((f) => f()),
       classList: { toggle: (_, v) => { b.ativo = v; } },
@@ -36,7 +38,7 @@ function menu() {
   });
 }
 const documento = (botoes) => ({
-  querySelectorAll: (s) => botoes.filter((b) => (/\[data-tela\]/.test(s) ? b.dataset.tela : /\[data-link\]/.test(s) ? b.dataset.link : /^nav button$/.test(s))),
+  querySelectorAll: (s) => botoes.filter((b) => (/\[data-tela\]/.test(s) ? b.dataset.tela : /\[data-link\]/.test(s) && b.dataset.link)),
   getElementById: () => null,
 });
 
@@ -52,7 +54,7 @@ test('o item do menu diz para onde vai e abre exatamente o site do Gorro, sem vi
 
   const abertos = [];
   const telas = [];
-  const linhas = APP.split('\n').filter((l) => /^for \(const b of document\.querySelectorAll\('(nav button|\[data-link\])/.test(l));
+  const linhas = APP.split('\n').filter((l) => /^for \(const b of document\.querySelectorAll\('(\.lateral button\[data-tela\]|\[data-link\])'\)\) b\.addEventListener/.test(l));
   assert.equal(linhas.length, 2);
   new Function('document', 'chamar', 'irPara', linhas.join('\n'))(documento(botoes), (canal, d) => abertos.push([canal, d.url]), (t) => telas.push(t));
   gorro[0].click();
@@ -64,10 +66,11 @@ test('o item do menu diz para onde vai e abre exatamente o site do Gorro, sem vi
 
 test('trocar de tela nunca marca o Gorro como ativo', () => {
   const botoes = menu();
-  const linha = APP.split('\n').find((l) => l.includes("classList.toggle('ativo', b.dataset.tela === nome)"));
-  for (const nome of ['inicio', 'projetos', 'configuracoes']) {
-    new Function('document', 'nome', linha)(documento(botoes), nome);
-    assert.deepEqual(botoes.filter((b) => b.ativo).map((b) => b.dataset.tela), [nome]);
+  const fonte = APP.slice(APP.indexOf('const OPERACAO ='), APP.indexOf('/** Os números do menu'));
+  const marcar = new Function('document', `${fonte}; return marcarNoMenu;`)(documento(botoes));
+  for (const [nome, item] of [['inicio', 'inicio'], ['projetos', 'projetos'], ['configuracoes', 'configuracoes'], ['mensais', 'operacao'], ['servicos', 'operacao']]) {
+    marcar(nome);
+    assert.deepEqual(botoes.filter((b) => b.ativo).map((b) => b.dataset.tela), [item]);
   }
 });
 
@@ -76,12 +79,14 @@ test('a busca ⌘K acha o Gorro e abre pelo mesmo botão', async () => {
   let cliques = 0;
   botoes.find((b) => b.dataset.link).addEventListener('click', () => { cliques++; });
   const fonte = APP.slice(APP.indexOf('const nomeDoBotao ='), APP.indexOf('let buscaAberta'));
-  const lista = await new Function('document', 'chamar', 'irPara', 'abrirProjeto', 'abrirCliente', `${fonte}; return comandosAgora();`)(documento(botoes), async () => ({ lista: [] }), () => {}, () => {}, () => {});
+  const lista = await new Function('document', 'chamar', 'irPara', 'abrirProjeto', 'abrirCliente', 'abrirProposta', 'OPERACAO', `${fonte}; return comandosAgora();`)(documento(botoes), async (canal) => (canal === 'propostas' ? [{ numero: '2026-001', cliente: { nome: 'Helena', empresa: 'Café Exemplo' } }] : { lista: [] }), () => {}, () => {}, () => {}, () => {}, [['operacao', 'Resumo'], ['mensais', 'Mensais']]);
+  assert.ok(lista.some((x) => x.grupo === 'Proposta' && x.nome === '2026-001, Helena · Café Exemplo'));
+  assert.ok(lista.some((x) => x.grupo === 'Ir para' && x.nome === 'Mensais'));
   const achados = lista.filter((x) => /Gorro/.test(x.nome));
   assert.deepEqual(achados.map((x) => [x.grupo, x.nome]), [['Ir para', 'Animar logo no Gorro (abre no navegador)']]);
   achados[0].fazer();
   assert.equal(cliques, 1);
-  assert.equal(lista.filter((x) => x.grupo === 'Ir para').length, botoes.length);
+  assert.equal(lista.filter((x) => x.grupo === 'Ir para').length, botoes.filter((b) => b.dataset.tela || b.dataset.link).length + 1);
 });
 
 test('o endereço está num lugar só do código, e no README', () => {

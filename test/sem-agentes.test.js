@@ -64,9 +64,11 @@ test('ponte, janela e main.js conversam: nenhum canal sem dono, nenhum dono sem 
 
 test('toda tela do menu e todo irPara() existem em TELAS, e não há Comercial', () => {
   const telas = [...APP.match(/const TELAS = \{([^}]*)\}/)[1].matchAll(/(\w+): tela/g)].map((m) => m[1]);
-  const pedidas = new Set([...HTML.matchAll(/data-tela="(\w+)"/g), ...APP.matchAll(/irPara\('(\w+)'/g)].map((m) => m[1]));
+  const areas = APP.match(/const OPERACAO = \[(.*)\];/)[1];
+  const pedidas = new Set([...HTML.matchAll(/data-tela="(\w+)"/g), ...APP.matchAll(/irPara\('(\w+)'/g), ...areas.matchAll(/\['(\w+)'/g)].map((m) => m[1]));
   assert.ok(pedidas.size >= 13);
   assert.deepEqual([...pedidas].filter((t) => !telas.includes(t)), []);
+  assert.deepEqual(telas.filter((t) => !pedidas.has(t)), [], 'toda tela tem um caminho');
   assert.ok(!telas.includes('comercial'));
 });
 

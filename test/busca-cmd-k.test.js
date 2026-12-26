@@ -48,8 +48,16 @@ test('⌘K no Mac e Ctrl+K no PC abrem a busca', () => {
 
 test('a busca acha as telas do menu, os botões à vista, os projetos e os clientes', () => {
   const corpo = trecho('async function comandosAgora(', '\n}\n');
-  assert.match(corpo, /nav button\[data-tela\]/, 'telas');
+  assert.match(corpo, /\.lateral button\[data-tela\]/, 'telas');
+  assert.match(corpo, /OPERACAO/, 'as áreas da Operação');
   assert.match(corpo, /#gaveta/, 'botões da ficha aberta');
   assert.match(corpo, /chamar\('projetos'/, 'projetos');
   assert.match(corpo, /chamar\('clientes'/, 'clientes');
+  assert.match(corpo, /chamar\('propostas'/, 'propostas');
+});
+
+test('a busca também tem botão no menu', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src/ui/render/index.html'), 'utf8');
+  assert.match(html, /<button id="abrir-busca"[^>]*⌘K ou Ctrl\+K/);
+  assert.match(TELA, /getElementById\('abrir-busca'\)\.addEventListener\('click', \(\) => void abrirBusca\(\)\)/);
 });

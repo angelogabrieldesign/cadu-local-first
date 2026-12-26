@@ -19,12 +19,12 @@ function funcao(fonte, nome) {
 
 function montarGaveta() {
   const fonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'render', 'app.js'), 'utf8');
-  const codigo = ['let aoFecharGaveta = null;', funcao(fonte, 'fecharGaveta'), funcao(fonte, 'abrirGaveta'), 'return { abrirGaveta, fecharGaveta };'].join('\n');
+  const codigo = ['let aoFecharGaveta = null; let fichasPorBaixo = [];', funcao(fonte, 'fecharGaveta'), funcao(fonte, 'voltarGaveta'), funcao(fonte, 'abrirGaveta'), 'return { abrirGaveta, fecharGaveta, voltarGaveta };'].join('\n');
   const elementos = {};
-  const el = () => ({ hidden: true, className: '', filhos: [], replaceChildren(...f) { this.filhos = f; }, addEventListener(t, fn) { this[`on${t}`] = fn; }, click() { this.onclick && this.onclick(); } });
+  const el = () => ({ hidden: true, className: '', filhos: [], dataset: {}, get childNodes() { return this.filhos; }, querySelector() { return this.filhos.find((f) => f && f.attrs && f.attrs.class === 'miolo') || null; }, setAttribute() {}, replaceChildren(...f) { this.filhos = f; }, addEventListener(t, fn) { this[`on${t}`] = fn; }, click() { this.onclick && this.onclick(); } });
   const document = { getElementById: (id) => (elementos[id] = elementos[id] || el()) };
   const h = (tag, attrs = {}, ...filhos) => Object.assign(el(), { tag, attrs, filhos, onclick: attrs.onclick });
-  const api = new Function('document', 'h', 'icone', 'animarRelevo', codigo)(document, h, () => null, () => {});
+  const api = new Function('document', 'h', 'icone', codigo)(document, h, () => null);
   return { ...api, gaveta: () => elementos.gaveta };
 }
 
@@ -40,4 +40,39 @@ test('Q2-2: a gaveta de cima responde a de baixo como fechada, uma vez só; a de
   g.fecharGaveta();
   assert.deepEqual(fechadas, ['primeira', 'segunda'], 'fechar avisa a de cima uma vez só');
   assert.strictEqual(g.gaveta().hidden, true);
+});
+
+const titulos = (g) => g.gaveta().filhos[0].filhos;
+const temVoltar = (g) => titulos(g).some((b) => b && b.attrs && b.attrs.title === 'Voltar');
+
+test('uma ficha por cima de outra ganha o Voltar, que devolve a de baixo do jeito que estava', () => {
+  const g = montarGaveta();
+  const avisos = [];
+  g.abrirGaveta({ rotulo: 'Proposta 1', titulo: 'Helena', miolo: ['texto que eu escrevia'] });
+  assert.equal(temVoltar(g), false, 'sozinha, não tem para onde voltar');
+  const deBaixo = [...g.gaveta().filhos];
+  deBaixo[1].scrollTop = 140;
+  g.abrirGaveta({ rotulo: 'Pix', titulo: 'Cobrar no Pix', miolo: [], aoFechar: () => avisos.push('pix') });
+  assert.equal(temVoltar(g), true);
+  g.voltarGaveta();
+  assert.deepEqual(avisos, ['pix'], 'a de cima soube que fechou');
+  assert.deepEqual(g.gaveta().filhos, deBaixo, 'os mesmos elementos, com o que estava escrito');
+  assert.equal(g.gaveta().filhos[1].scrollTop, 140);
+  g.voltarGaveta();
+  assert.equal(g.gaveta().hidden, true, 'sem nenhuma por baixo, voltar fecha');
+});
+
+test('reabrir a ficha que está por baixo volta até ela com o conteúdo novo, sem deixar a de cima na pilha', () => {
+  const g = montarGaveta();
+  g.abrirGaveta({ rotulo: 'Proposta 1', titulo: 'Helena', miolo: ['antes'] });
+  g.abrirGaveta({ rotulo: 'Pagamento', titulo: 'Registrado', miolo: [] });
+  g.abrirGaveta({ rotulo: 'Proposta 1', titulo: 'Helena', miolo: ['depois'] });
+  assert.equal(temVoltar(g), false);
+  assert.deepEqual(g.gaveta().filhos[1].filhos, [['depois']]);
+  g.abrirGaveta({ rotulo: 'Proposta 1', titulo: 'Helena', miolo: ['de novo'] });
+  assert.equal(temVoltar(g), false, 'a mesma ficha atualizada não empilha sobre si');
+  g.abrirGaveta({ rotulo: 'Pix', titulo: 'Cobrar', miolo: [] });
+  g.fecharGaveta();
+  g.abrirGaveta({ titulo: 'Outra', miolo: [] });
+  assert.equal(temVoltar(g), false, 'fechar esvazia a pilha');
 });

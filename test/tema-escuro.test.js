@@ -123,7 +123,6 @@ function regras(css) {
 const TEMA = new Set([
   ':root',
   'body.escuro',
-  'body.escuro main', // a grade da área clara é imagem
   'body.escuro input[type="date"]', 'body.escuro input[type="month"]', 'body.escuro input[type="search"]', // background desliga o visual nativo no claro
 ]);
 const ehTema = (r) => r.partes.every((p) => TEMA.has(p));
@@ -135,15 +134,12 @@ const ehTema = (r) => r.partes.every((p) => TEMA.has(p));
 const CLARO_PERMITIDO = new Set(['.rede', '.rede.instagram']);
 
 /**
- * Texto com cor fixa: só em superfícies que NÃO mudam com o tema (lateral e topo da gaveta são
- * sempre grafite; selo, aviso e figcaption têm fundo próprio escuro/colorido; as redes têm a cor da
- * rede; a miniatura escreve sobre foto). Qualquer outro `color:` tem que ser token.
+ * Texto com cor fixa: só em superfícies que NÃO mudam com o tema (a lateral é sempre grafite; aviso e
+ * figcaption têm fundo próprio escuro; as redes têm a cor da rede; a miniatura escreve sobre foto).
+ * Qualquer outro `color:` tem que ser token.
  */
 const TEXTO_FIXO_PERMITIDO = new Set([
-  '.lateral', '.marca span', 'nav button', 'nav button:hover', '.sincronizar', '.arroba',
-  '.submenu button', '.submenu button:hover', '.submenu button.ativo', '.troca-tema',
-  '.gaveta .topo-gaveta', '.gaveta .topo-gaveta small', '.gaveta .topo-gaveta p', '.gaveta .topo-gaveta > .fechar', '.gaveta .fechar:hover',
-  '.selo', '.aviso', '.botao.escuro', '.bloco-form > h3 i', '.projeto .ordem', '.arte-carta figcaption', '.cr-selo',
+  '.item-lateral.ativo', '.aviso', '.bloco-form > h3 i', '.projeto .ordem', '.arte-carta figcaption',
   '.rede.instagram', '.rede i', '.miniatura span',
 ]);
 
@@ -191,20 +187,31 @@ test('11.1: nenhuma cor fixa fora dos tokens — superfície clara, texto fixo o
   assert.deepEqual(violacoes(CSS), [], 'use um token de papel (--superficie, --rotulo, --verde-texto…)');
 });
 
-test('11.1: o tema escuro é só o bloco de tokens (+ main e os campos nativos)', () => {
+test('11.1: o tema escuro é só o bloco de tokens (+ os campos nativos)', () => {
   const escuros = regras(CSS).map((r) => r.seletor).filter((s) => /\.escuro(?![\w-])/.test(s) && !/\.botao\.escuro/.test(s));
   assert.deepEqual(escuros, [
     'body.escuro',
-    'body.escuro main',
     'body.escuro input[type="date"], body.escuro input[type="month"], body.escuro input[type="search"]',
   ]);
 });
 
-test('11.1 C7: texto escuro no verde (decisão dele, 01/10/2026) — botão e item ativo', () => {
+test('11.1 C7: texto escuro no verde (decisão dele, 01/10/2026)', () => {
   const corpo = (sel) => (regras(CSS).find((r) => r.seletor === sel) || { decl: [] }).decl.map((d) => `${d.prop}: ${d.valor}`).join('; ');
   assert.match(corpo('.botao'), /color: var\(--verde-tinta\)/);
-  assert.match(corpo('nav button.ativo'), /color: var\(--verde-tinta\)/);
-  assert.match(CSS, /--verde-tinta:\s*#0f2a18/);
+  assert.match(corpo('.miniatura b'), /color: var\(--verde-tinta\)/);
+  assert.match(CSS, /--verde-tinta:\s*#06210f/);
+  assert.doesNotMatch(corpo('.item-lateral.ativo'), /verde/, 'o menu não disputa o verde com a ação da tela');
+});
+
+test('token que aponta para outro é repetido no escuro: no :root ele já saiu com o valor claro', () => {
+  const tokens = (sel) => new Map(regras(CSS).find((r) => r.seletor === sel).decl.filter((d) => d.prop.startsWith('--')).map((d) => [d.prop, d.valor]));
+  const claro = tokens(':root');
+  const escuro = tokens('body.escuro');
+  const parados = [...claro].filter(([nome, valor]) => {
+    const alvo = (valor.match(/^var\((--[\w-]+)\)$/) || [])[1];
+    return alvo && escuro.has(alvo) && !escuro.has(nome);
+  }).map(([nome]) => nome);
+  assert.deepEqual(parados, []);
 });
 
 test('11.1 M-1: o selecionado usa os tokens --ativo-* (aba)', () => {
@@ -235,7 +242,7 @@ const MUTACOES = [
   ['#ffffffff', (c) => c.replace('.caixa { background: var(--superficie);', '.caixa { background: #ffffffff;')],
   ['box-shadow claro', (c) => `${c}\n.cartao-novo { box-shadow: 0 0 0 2px #f0f0f0; }\n`],
   ['outline claro', (c) => `${c}\n.cartao-novo { outline: 1px solid #eee; }\n`],
-  ['color: #4a4a4f (C3)', (c) => c.replace('font-size: 12px; font-weight: 700; color: var(--rotulo); }', 'font-size: 12px; font-weight: 700; color: #4a4a4f; }')],
+  ['color: #4a4a4f (C3)', (c) => c.replace('font-size: 14px; color: var(--rotulo); }', 'font-size: 14px; color: #4a4a4f; }')],
   ['color: #c8413b (C4)', (c) => c.replace('.perigo-texto { color: var(--perigo-texto);', '.perigo-texto { color: #c8413b;')],
   ['.escuro .x sem body', (c) => `${c}\n.escuro .cartao { background: #1c1d20; }\n`],
   ['.redemoinho (começa com .rede)', (c) => `${c}\n.redemoinho { background: #fff; }\n`],
