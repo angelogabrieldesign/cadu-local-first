@@ -111,6 +111,8 @@ const ROTEIRO = `(async () => {
   };
   conferir('quatro conversas', conversas().length, 4);
   conferir('a primeira é o aceite, com o Confirmar', texto('.agora'), (t) => t.includes('Aceite recebido') && t.includes('Confirmar o fechamento') && t.includes('Ver a proposta'));
+  // o número vem numa segunda consulta, depois que a tela já apareceu
+  await ate('[data-conta="hoje"]:not(:empty)');
   conferir('o menu conta o que pede você', texto('[data-conta="hoje"]'), '4');
 
   // ── A régua de toques: o toque de hoje vira linha com "Feito", e baixá-lo some com ela
