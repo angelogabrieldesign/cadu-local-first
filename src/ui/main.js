@@ -968,10 +968,15 @@ const canais = {
    * está dentro da pasta de dados do app: caminho de fora não é documento nosso.
    */
   abrirArquivo({ caminho }) {
-    const alvo = path.resolve(String(caminho || '').replace(/^file:\/\//, ''));
+    const candidato = path.resolve(String(caminho || '').replace(/^file:\/\//, ''));
     const permitido = path.resolve(store.diretorioDados());
-    if (alvo !== permitido && !alvo.startsWith(permitido + path.sep)) throw new Error('esse arquivo não é do app');
-    if (!fs.existsSync(alvo)) throw new Error(alvo === store.diretorioBackups() ? 'ainda não há cópia: a primeira nasce quando você mudar alguma coisa' : 'o arquivo não está mais aí. Gere de novo');
+    if (candidato !== permitido && !candidato.startsWith(permitido + path.sep)) throw new Error('esse arquivo não é do app');
+    if (!fs.existsSync(candidato)) throw new Error(candidato === store.diretorioBackups() ? 'ainda não há cópia: a primeira nasce quando você mudar alguma coisa' : 'o arquivo não está mais aí. Gere de novo');
+    // `resolve` segura "..", mas não um atalho dentro da pasta de dados para um arquivo de fora.
+    // Compara os caminhos físicos antes de entregar o arquivo ao sistema operacional.
+    const alvo = fs.realpathSync(candidato);
+    const raizFisica = fs.realpathSync(permitido);
+    if (alvo !== raizFisica && !alvo.startsWith(raizFisica + path.sep)) throw new Error('esse arquivo não é do app');
     return shell.openPath(alvo);
   },
   copiar({ texto }) {

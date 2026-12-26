@@ -36,17 +36,18 @@ function main(dados, chamadas = []) {
       app: { isPackaged: false, getPath: () => ${JSON.stringify(TMP)}, setPath() {}, setName() {}, on() {}, whenReady: () => new Promise(() => {}), setAppUserModelId() {} },
       ipcMain: { handle: (n, f) => { handlers[n] = f; } },
       BrowserWindow: class { static getAllWindows() { return []; } },
-      dialog: {}, shell: {}, clipboard: { writeText() {} }, nativeTheme: {},
+      dialog: {}, shell: { openPath: (caminho) => { abertos.push(caminho); return Promise.resolve(''); } }, clipboard: { writeText() {} }, nativeTheme: {},
       nativeImage: {}, Notification: class { static isSupported() { return false; } },
     };
     const carregar = Module._load;
     Module._load = function (pedido, ...resto) { return pedido === 'electron' ? falso : carregar.call(this, pedido, ...resto); };
     global.setInterval = () => 0;
     require(${JSON.stringify(path.join(RAIZ, 'src', 'ui', 'main.js'))});
+    const abertos = [];
     (async () => {
       const respostas = [];
       for (const [canal, arg] of ${JSON.stringify(chamadas)}) respostas.push(await handlers[canal]({}, arg));
-      process.stdout.write(JSON.stringify({ canais: Object.keys(handlers), respostas }), () => process.exit(0));
+      process.stdout.write(JSON.stringify({ canais: Object.keys(handlers), respostas, abertos }), () => process.exit(0));
     })();
   `;
   return JSON.parse(execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, DESIGN_DIR_DADOS: dados, DESIGN_RAIZ_PROJETO: TMP } }));
@@ -60,6 +61,24 @@ test('ponte, janela e main.js conversam: nenhum canal sem dono, nenhum dono sem 
   const chamados = [...new Set([...APP.matchAll(/chamar\(\s*'(\w+)'/g), ...APP.matchAll(/botaoApagar\([^\n]*?'(\w+Apagar)'/g)].map((m) => m[1]))];
   assert.ok(chamados.length > 80, 'o teste está mesmo lendo a janela');
   assert.deepEqual(chamados.filter((c) => !PONTE.includes(c)), []);
+});
+
+test('abrirArquivo não segue link simbólico da pasta de dados para fora dela', () => {
+  const dados = path.join(TMP, 'arquivos-seguros');
+  const fora = path.join(TMP, 'fora.txt');
+  const dentro = path.join(dados, 'dentro.txt');
+  const atalho = path.join(dados, 'atalho');
+  fs.mkdirSync(dados);
+  fs.writeFileSync(fora, 'não abrir');
+  fs.writeFileSync(dentro, 'pode abrir');
+  // Junction não pede privilégio de administrador no Windows; nos outros sistemas é um link de pasta.
+  fs.symlinkSync(path.dirname(fora), atalho, process.platform === 'win32' ? 'junction' : 'dir');
+
+  const r = main(dados, [['abrirArquivo', { caminho: dentro }], ['abrirArquivo', { caminho: path.join(atalho, 'fora.txt') }]]);
+  assert.equal(r.respostas[0].ok, true);
+  assert.equal(r.respostas[1].ok, false);
+  assert.match(r.respostas[1].erro, /não é do app/);
+  assert.deepEqual(r.abertos, [fs.realpathSync(dentro)]);
 });
 
 test('toda tela do menu e todo irPara() existem em TELAS, e não há Comercial', () => {
