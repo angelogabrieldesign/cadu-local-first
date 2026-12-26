@@ -330,7 +330,7 @@ function prazoFalado(d, hoje) {
   if (n < 0) return `há ${-n} ${n === -1 ? 'dia' : 'dias'}`;
   return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : diaEMes(d);
 }
-const diaEMes = (iso) => { const d = oDia(iso); return `${Number(d.slice(8, 10))} ${MESES[Number(d.slice(5, 7)) - 1].slice(0, 3)}`; };
+const diaEMes = (iso) => { const d = iso ? oDia(iso) : ''; return d ? `${Number(d.slice(8, 10))} ${MESES[Number(d.slice(5, 7)) - 1].slice(0, 3)}` : ''; };
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const dinheiroDuplo = (v) => [v.unico ? real(v.unico) : '', v.mensal ? `${real(v.mensal)}/mês` : ''].filter(Boolean).join(' + ') || real(0);
 const faixaTexto = (p) => {

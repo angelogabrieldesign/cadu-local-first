@@ -111,5 +111,6 @@ test('o dia é o de casa: resposta que chegou às 22h não aparece com a data de
   assert.equal(dia('2026-08-19T01:30:00.000Z'), '18 ago');
   assert.equal(curta('2026-08-19T01:30:00Z'), '18/08/2026');
   assert.deepEqual(['2026-08-18', '2026-08-18T23:40'].map(dia), ['18 ago', '18 ago']);
+  assert.deepEqual([dia(null), dia('')], ['', '']);
   assert.equal(curta(''), '');
 });
