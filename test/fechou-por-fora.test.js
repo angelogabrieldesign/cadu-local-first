@@ -37,11 +37,12 @@ function montar(opcoes) {
   };
   const abertas = [];
   const avisos = [];
+  const vendas = [];
   const registrarVenda = new Function(
-    'h', 'chamar', 'abrirGaveta', 'aviso', 'icone', 'real', 'executar', 'fecharGaveta', 'recarregar',
+    'h', 'chamar', 'abrirGaveta', 'aviso', 'icone', 'real', 'executar', 'fecharGaveta', 'recarregar', 'grupo', 'abreEFecha',
     `${funcao(fonte, 'registrarVenda')}\nreturn registrarVenda;`,
-  )(h, async () => opcoes, (g) => abertas.push(g), (m, t) => avisos.push([m, t]), () => null, (v) => `R$ ${v}`, () => Promise.resolve(), () => {}, () => {});
-  return { registrarVenda, abertas, avisos };
+  )(h, async (canal, dados) => { if (canal === 'vendaRegistrar') vendas.push(dados); return opcoes; }, (g) => abertas.push(g), (m, t) => avisos.push([m, t]), () => null, (v) => `R$ ${v}`, (_b, fn) => { fn(); return Promise.resolve(); }, () => {}, () => {}, (_t, ...f) => el('section', {}, f.flat()), (_t, ...f) => el('details', {}, f.flat()));
+  return { registrarVenda, abertas, avisos, vendas };
 }
 
 const OPCOES = {
@@ -66,4 +67,23 @@ test('Fechou por fora: a gaveta abre (sem ReferenceError) e o cliente com projet
   cliente.onchange();
   assert.equal(campoProjeto.hidden, false, 'cliente com projeto aberto: aparece o campo Projeto');
   assert.deepEqual(campoProjeto.filhos[1].filhos.map((o) => o.value), ['', 'pj3']);
+});
+
+test('cliente com várias marcas: nenhuma vem escolhida, e a venda espera a escolha', async () => {
+  const g = montar({ ...OPCOES, clientes: [{ id: 'c1', nome: 'Iara Santos', empresa: 'Casa Iaiá', marcas: [{ id: 'm1', nome: 'Casa Iaiá' }, { id: 'm2', nome: 'Doces da Iara' }], projetos: [] }] });
+  await g.registrarVenda();
+  const todos = (no, f) => (!no || typeof no !== 'object' ? [] : [...(f(no) ? [no] : []), ...(no.filhos || []).flatMap((x) => todos(x, f))]);
+  const miolo = { filhos: g.abertas[0].miolo };
+  const cliente = todos(miolo, (n) => n.tag === 'select' && (n.filhos || []).some((o) => o.value === 'c1'))[0];
+  cliente.value = 'c1';
+  cliente.onchange();
+  const marca = todos(miolo, (n) => n.tag === 'label' && n.filhos[0] === 'Empresa')[0].filhos[1];
+  const registrar = g.abertas[0].pe[0];
+  registrar.onclick();
+  assert.equal(marca.value, '');
+  assert.deepEqual(g.vendas, []);
+  assert.match(g.avisos[0][0], /Escolha para qual empresa/);
+  marca.value = 'm2';
+  registrar.onclick();
+  assert.equal(g.vendas[0].marcaId, 'm2');
 });

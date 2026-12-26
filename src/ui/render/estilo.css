@@ -209,7 +209,6 @@ main { overflow: auto; min-width: 0; padding: 0 28px 40px; outline: none; }
    etiqueta esticaria para a largura toda dentro do cartão em coluna. */
 .linha-ciclo { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
 .linha-ciclo .etiqueta { flex: none; }
-.ficha-cliente .linha-ciclo { margin-top: 8px; }
 
 /* Número em destaque, com o que ele quer dizer embaixo. */
 .selo { background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; padding: 12px 16px; }
@@ -251,16 +250,6 @@ main { overflow: auto; min-width: 0; padding: 0 28px 40px; outline: none; }
 .abas button.ativo { background: var(--ativo-fundo); color: var(--ativo-texto); box-shadow: 0 0 0 1px var(--linha); }
 .abas b { font-weight: 400; margin-left: 6px; }
 
-.linha-proposta { display: grid; grid-template-columns: 84px minmax(0, 1.3fr) minmax(0, 1.4fr) auto; gap: 16px; align-items: center; background: var(--superficie); padding: 12px 16px; border: 1px solid var(--linha); border-radius: 10px; margin-bottom: 8px; cursor: pointer; }
-.linha-proposta:hover { background: var(--realce); }
-.numero { font-size: 14px; color: var(--cinza); font-variant-numeric: tabular-nums; }
-.quem strong { display: block; }
-.quem span { color: var(--cinza); font-size: 14px; }
-.opcoes-mini { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.opcoes-mini .etiqueta { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.estado-mini { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.estado-mini .linha-de-etiquetas { display: flex; gap: 6px; }
-
 .vazio { text-align: center; padding: 48px 20px; color: var(--cinza); }
 .vazio strong { display: block; color: var(--tinta); font-size: 18px; margin-bottom: 4px; }
 
@@ -268,35 +257,6 @@ main { overflow: auto; min-width: 0; padding: 0 28px 40px; outline: none; }
 .barra i { display: block; height: 100%; background: var(--verde); }
 
 .faixa-aviso { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--superficie); border: 1px solid var(--linha); padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; }
-
-/* ── clientes: quadro por etapa ──────────────────────────────────────────── */
-
-/* Oito etapas não cabem em oito colunas numa tela de notebook: a faixa rola na horizontal, e
-   cada coluna tem largura fixa para o cartão não espremer o nome. */
-.quadro { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 10px; align-items: flex-start; }
-.quadro .coluna { flex: 0 0 216px; }
-.coluna.alvo { outline: 2px dashed var(--verde); outline-offset: 2px; background: rgba(31, 174, 85, .1); }
-.ficha-cliente { cursor: grab; }
-.ficha-cliente:active { cursor: grabbing; }
-.ficha-cliente.arrastando { opacity: .4; }
-
-/* Lista: a outra visão dos mesmos clientes, para quem procura em vez de olhar o funil. */
-.tabela-clientes { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; overflow: hidden; }
-.tabela-clientes th { text-align: left; font-size: 14px; color: var(--cinza); padding: 12px 14px; background: var(--realce); font-weight: 600; }
-.tabela-clientes td { padding: 11px 14px; border-top: 1px solid var(--divisoria); font-size: 14px; }
-.tabela-clientes tbody tr { cursor: pointer; }
-.tabela-clientes tbody tr:hover { background: var(--realce); }
-.filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
-.filtros input[type="search"] { flex: 1; min-width: 220px; }
-.filtros select { width: auto; }
-.coluna { background: var(--coluna); border-radius: 10px; padding: 12px; min-height: 160px; }
-.coluna h3 { margin: 2px 4px 12px; font-size: 14px; display: flex; justify-content: space-between; color: var(--rotulo); }
-.coluna[data-etapa="fechado"] h3 { color: var(--verde-texto); }
-.coluna[data-etapa="perdido"] h3 { color: var(--perigo-texto); }
-.ficha-cliente { background: var(--superficie); border-radius: 8px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; border: 1px solid var(--linha); }
-.ficha-cliente:hover { border-color: var(--borda-campo); }
-.ficha-cliente strong { display: block; }
-.ficha-cliente span:not(.etiqueta) { display: block; font-size: 14px; color: var(--cinza); }
 
 /* ── portfólio ───────────────────────────────────────────────────────────── */
 
@@ -343,9 +303,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde); box-shad
 textarea { width: 100%; resize: vertical; min-height: 70px; line-height: 1.45; }
 ::placeholder { color: var(--placeholder); opacity: 1; }
 .linha-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
-.bloco-form { border-top: 1px solid var(--divisoria); padding: 18px 0 6px; }
-.bloco-form > h3 { margin: 0 0 12px; font-size: 14px; display: flex; align-items: center; gap: 10px; }
-.bloco-form > h3 i { font-style: normal; display: grid; place-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--escuro); color: #fff; font-size: 14px; }
+.bloco-form { padding: 0 0 24px; }
+.bloco-form > h3 { margin: 0 0 10px; font-size: 15px; }
 .dica { font-size: 14px; color: var(--cinza); margin: -4px 0 12px; }
 
 .escolha { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: var(--superficie-2); border: 1px solid transparent; border-radius: 8px; cursor: pointer; user-select: none; }
@@ -388,6 +347,9 @@ textarea { width: 100%; resize: vertical; min-height: 70px; line-height: 1.45; }
 .caixa + .caixa { margin-top: 8px; }
 .link-caixa { display: flex; align-items: center; gap: 8px; border: 1px solid var(--linha); border-radius: 8px; padding: 6px 6px 6px 14px; }
 .link-caixa code { flex: 1; font: 400 14px ui-monospace, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--verde-texto); }
+.link-caixa .estica { flex: 1; min-width: 0; }
+.link-caixa .estica > * { display: block; }
+.link-caixa small { color: var(--cinza); }
 .opcao-linha { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--divisoria); }
 .opcao-linha:last-child { border-bottom: 0; }
 .botoes { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -683,6 +645,54 @@ input[type="email"] { min-height: 40px; min-width: 0; padding: 8px 12px; border:
 .mais > div > .linhas + .formulario { margin-top: 14px; }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+/* ── propostas e clientes ────────────────────────────────────────────────── */
+
+.tabela-nova.propostas th:first-child { width: 36%; }
+.tabela-nova.propostas th:last-child { width: 116px; }
+.tabela-nova.propostas td .botao { min-width: 92px; }
+.tabela-nova.clientes th:first-child { width: 24%; }
+.tabela-nova.clientes th:nth-child(3) { width: 28%; }
+.tabela-nova.clientes td:is(:nth-child(2), :nth-child(4)) { white-space: nowrap; }
+
+/* Nove etapas em duas fileiras: rolar para o lado escondia as últimas. */
+.quadro-novo.de-9 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 12px; overflow: visible; }
+.quadro-novo.de-9 section { min-height: 150px; }
+
+/* O que a ficha pede agora, antes de tudo. */
+.passo-da-ficha { display: grid; gap: 12px; justify-items: start; margin-bottom: 20px; padding: 14px 16px; border: 1px solid var(--linha); border-left: 5px solid var(--verde); border-radius: 10px; }
+.passo-da-ficha p { margin: 0; }
+.passo-da-ficha > .impedimentos, .passo-da-ficha > .escolha, .passo-da-ficha > .linha-acao { width: 100%; margin: 0; }
+.gaveta .numeros strong { font-size: 16px; }
+.gaveta .linha small.perigo-texto { color: var(--perigo-texto); }
+.gaveta .grupo > .linha-acao { margin-top: 0; }
+.gaveta .grupo > .linhas + .linhas, .registrar-pagamento { margin-top: 12px; }
+.partes-da-ficha { border-bottom: 1px solid var(--linha); }
+.mais > div > .linhas + .linha-acao, .mais > div > .botoes + .linha-acao { margin-top: 14px; }
+.mais > div > .linha-acao:first-child { margin-top: 0; }
+.campo-lido { font-size: 14px; color: var(--rotulo); }
+.campo-lido strong { display: block; margin-top: 5px; line-height: 40px; font-size: 15px; color: var(--tinta); }
+.linha.marca-do-cliente { flex-wrap: wrap; }
+.marca-do-cliente .espaco-biel { flex: 1 0 100%; }
+.gaveta .marca-do-cliente select { width: 100%; }
+.situacao-da-ficha .link-suave { margin-left: auto; }
+.texto-pronto { display: block; padding: 12px 14px; background: var(--superficie-2); border-radius: 8px; white-space: pre-line; overflow-wrap: anywhere; }
+code.texto-pronto { font: 400 14px/1.5 ui-monospace, Menlo, monospace; }
+
+.editor .escolhas, .editor .categoria-nome { margin-top: 0; }
+.editor .escolhas { margin-bottom: 0; }
+.editor .escolhas.de-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.editor .escolha strong { font-weight: 600; }
+.itens-do-editor { display: grid; gap: 12px; }
+.itens-do-editor:empty { display: none; }
+.linha-de-item { display: grid; grid-template-columns: minmax(0, 1fr) 190px 40px; gap: 10px; align-items: end; }
+.linha-de-item.de-3 { grid-template-columns: minmax(0, 1.2fr) 140px minmax(0, 1.4fr) 40px; }
+.linha-de-item .icone { width: 40px; height: 40px; border: 1px solid var(--borda-botao); color: var(--tinta); }
+.pacote .categoria-nome { margin: 14px 0 8px; }
+.conta-da-direta { margin: 0; color: var(--cinza); }
+.conta-da-direta strong { color: var(--tinta); }
+.miniatura b svg { width: 14px; height: 14px; stroke-width: 3; }
+.editor > .faixa-aviso { margin-bottom: 20px; }
+
 @media (max-width: 1180px) {
   .tabela-nova th, .tabela-nova td { padding-left: 10px; padding-right: 10px; }
   .resumo-do-projeto { column-gap: 20px; }
@@ -693,6 +703,10 @@ input[type="email"] { min-height: 40px; min-width: 0; padding: 8px 12px; border:
   .resumo-do-projeto dl { column-gap: 20px; }
 }
 @media (max-width: 860px) {
+  .quadro-novo.de-9 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabela-nova.clientes :is(th, td):nth-child(4), .tabela-nova.propostas :is(th, td):nth-child(3) { display: none; }
+  .linha-de-item.de-3 { grid-template-columns: minmax(0, 1fr) 120px 40px; }
+  .linha-de-item.de-3 > :nth-child(3) { grid-column: 1 / 3; grid-row: 2; }
   .tabela-nova.projetos :is(th, td):nth-child(3), .tabela-nova.projetos :is(th, td):nth-child(4), .tabela-nova.equipe :is(th, td):nth-child(5) { display: none; }
   .tabela-nova.projetos th:nth-child(2) { width: auto; }
 }
