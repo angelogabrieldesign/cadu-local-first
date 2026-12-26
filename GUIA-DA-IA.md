@@ -160,5 +160,4 @@ computador.
 | "Comece pela sua marca" não sai do Início | falta `marca.local.json`, ou o app não foi reaberto |
 | A proposta não mostra o botão de aceite | `whatsapp` vazio |
 | "não dá para publicar" | a mensagem lista o que falta: WhatsApp, `urlBase` ou imagem |
-| O vídeo da logo não exporta no Mac | falta o ffmpeg: `brew install ffmpeg`, ou `DESIGN_FFMPEG=<caminho>` |
 | "marca.local.json está com erro de escrita" | vírgula ou aspas sobrando no arquivo |

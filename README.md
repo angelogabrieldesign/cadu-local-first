@@ -22,7 +22,10 @@ Não tem conta, assinatura nem servidor do autor. Os dados são um arquivo seu.
 - **Aprovação de arte:** o cliente aprova ou pede ajuste peça por peça.
 - **Pix, contratos, mensalidades e documentos:** cobrança pronta para mandar, contrato em HTML
   para imprimir e o que está previsto entrar por mês.
-- **Calendário de posts, portfólio, apresentação de identidade e animação de logo.**
+- **Calendário de posts, portfólio e apresentação de identidade.**
+
+Para animar uma logo, use o [Gorro](https://angelogabrieldesigner.com.br/animador-de-logo/): é grátis e funciona no
+navegador. O menu do app leva até ele.
 
 ## O que vem desligado
 
@@ -39,8 +42,6 @@ app funciona no computador.
 ## Requisitos
 
 - [Node.js](https://nodejs.org) 22.12 ou mais novo
-- Para exportar a animação de logo em vídeo no Mac: ffmpeg (`brew install ffmpeg`, ou o caminho dele em
-  `DESIGN_FFMPEG`). Sem ele, o resto do app funciona. No Windows, ele vai dentro do pacote
 - macOS ou Windows (o pacote para Windows é gerado num Mac; pelo terminal do Windows, imagem só em PNG ou
   JPG)
 
@@ -121,7 +122,6 @@ publicar. Veja [LICENSE](LICENSE).
 | Electron e Wrangler, baixados pelo `npm install` | as de cada projeto |
 | Ícones das redes (Simple Icons) | CC0 |
 | Ícone de globo (Lucide) | ISC, em `site/fontes/Lucide-ISC.txt` |
-| ffmpeg do Windows, baixado só ao empacotar | GPL versão 3, com a licença dentro do pacote |
 
 ---
 

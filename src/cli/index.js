@@ -55,9 +55,6 @@ const retratos = require('../core/retratos');
 const pix = require('../core/pix');
 const referencias = require('../core/referencias');
 const delegacao = require('../core/delegacao');
-const logo = require('../core/logo');
-const loops = require('../core/loops');
-const videoLogo = require('../core/video-logo');
 
 const RAIZ_APP = path.resolve(__dirname, '..', '..');
 const real = propostas.real;
@@ -1160,12 +1157,6 @@ const AJUDA = `
   google conectar --id <ID>                              liga a SUA conta do Google: lê transcrições e cria as pastas do Drive
   google estado | google desconectar
   sync estado | ligar | agora | chave | token | desligar   dois computadores com a mesma base
-
-  logo importar <arquivo.svg>                            guarda a logo (limpa) para animar
-  logo lista                                             as logos guardadas e os loops
-  logo loops                                             os 20 loops e o que cada um faz
-  logo exportar --loop <id> --formato prores|mp4|webm|gif [--logo <id>] [--saida arquivo] [--sobrescrever]
-                                                         o vídeo do loop: MOV ProRes (Premiere), MP4, WebM ou GIF
 
   modelo salvar "Nome" --de <número>                     modelo a partir de uma proposta
   modelo salvar "Nome" --servico logo --servico completa   (mesmas opções de proposta nova)
@@ -3059,88 +3050,6 @@ function printDaReferencia(projetoId, refId, { refazer = false } = {}) {
   });
 }
 
-async function cmdLogo([sub, ...args]) {
-  const { o, soltos } = opcoes(args);
-  const dir = store.diretorioDados();
-  if (sub === 'importar') {
-    const arquivo = soltos[0] || valorDe(o.arquivo);
-    if (!arquivo) throw new Error('uso: logo importar <arquivo.svg>');
-    const de = path.resolve(String(arquivo));
-    if (!fs.existsSync(de) || !fs.statSync(de).isFile()) throw new Error(`não achei o arquivo ${arquivo}`);
-    logo.conferirTamanho(fs.statSync(de).size);
-    const r = logo.importar({ dir, texto: fs.readFileSync(de, 'utf8'), nome: path.basename(de) });
-    console.log(`\n✓ logo ${r.novo ? 'guardada' : 'já estava guardada'}: ${r.nome} (${r.id})`);
-    for (const a of r.avisos) console.log(`  ⚠ ${a}`);
-    console.log(`  anime com: logo exportar --logo ${r.id} --loop pulso --formato prores\n`);
-    return r;
-  }
-  if (sub === 'lista') {
-    const todas = logo.listar(dir);
-    if (!todas.length) console.log('\n  nenhuma logo ainda — logo importar <arquivo.svg>');
-    for (const l of todas) console.log(`\n  ${l.id}  ${l.nome}  ·  importada ${l.importadaEm}${l.avisos.length ? `  ·  ${l.avisos.length} aviso(s)` : ''}`);
-    console.log(`\n  loops: ${loops.LOOPS.map((l) => `${l.id} (${l.nome})`).join(', ')}\n  formatos:\n${Object.entries(videoLogo.FORMATOS).map(([id, f]) => `    ${id.padEnd(7)} ${f.nome} — ${f.uso}`).join('\n')}\n`);
-    return todas;
-  }
-  if (sub === 'loops') {
-    console.log(`\n  ${loops.LOOPS.length} loops:`);
-    for (const l of loops.LOOPS) console.log(`    ${l.id.padEnd(10)} ${l.nome} — ${l.resumo}${l.porPeca ? '  ·  peça por peça (melhor com a logo em camadas)' : ''}`);
-    console.log('\n  exporte com: logo exportar --loop <id> --formato prores|mp4|webm|gif\n');
-    return loops.LOOPS;
-  }
-  if (sub === 'exportar') {
-    const loop = valorDe(o.loop);
-    const formato = valorDe(o.formato);
-    if (!loop || !formato) throw new Error(`uso: logo exportar --loop ${loops.IDS.join('|')} --formato prores|mp4|webm|gif [--logo <id>] [--saida arquivo] [--sobrescrever]  (logo loops mostra o que cada um faz)`);
-    loops.conferirLoop(loop);
-    videoLogo.nomeSugerido('x', loop, formato); // formato errado para aqui
-    require('../core/ffmpeg').exigir(); // sem ffmpeg, para antes de anunciar os quadros
-    const l = logo.buscar(dir, valorDe(o.logo));
-    const nome = videoLogo.nomeSugerido(l.nome, loop, formato);
-    const saida = videoLogo.destinoLivre(valorDe(o.saida) ? String(o.saida) : path.join(pastaDeDownloads(), nome), { sobrescrever: Boolean(o.sobrescrever) });
-    console.log(`\n  desenhando os quadros de ${l.nome} · ${loop} · ${videoLogo.FORMATOS[formato].nome}…`);
-    const r = await videoLogo.exportar({ svg: l.svg, loop, formato, saida, rasterizar: rasterizarDaCli });
-    console.log(`✓ ${r.arquivo.replace(os.homedir(), '~')} · ${r.largura}×${r.altura} · ${r.fps} fps · ${r.quadros} quadros · ${Math.round(r.bytes / 1024)} KB\n`);
-    return r;
-  }
-  console.log('\n  logo importar <arquivo.svg> | logo lista | logo loops | logo exportar --loop <loop> --formato prores|mp4|webm|gif [--logo <id>] [--saida arquivo] [--sobrescrever]\n');
-  return undefined;
-}
-
-function pastaDeDownloads() {
-  const d = path.join(os.homedir(), 'Downloads');
-  return fs.existsSync(d) ? d : process.cwd();
-}
-
-/**
- * Quem desenha os quadros na CLI: o Electron do app sem janela (`DESIGN_LOGO_PEDIDO`), o mesmo
- * esquema do `tirarPrint`. Só nos testes (`DESIGN_QUADROS_DE_TESTE`), PNGs com alfa gerados em
- * Node, para o ffmpeg de verdade rodar sem abrir o Electron.
- */
-async function rasterizarDaCli(pedido) {
-  if (process.env.DESIGN_QUADROS_DE_TESTE) {
-    const png = require('../core/png-simples');
-    if (process.env.DESIGN_QUADROS_DE_TESTE === 'falha') throw new Error('o desenho dos quadros falhou (teste)');
-    if (process.env.DESIGN_QUADROS_DE_TESTE === 'sem-mensagem') throw { type: 'error' }; // eslint-disable-line no-throw-literal
-    for (let i = 0; i < pedido.total; i++) fs.writeFileSync(path.join(pedido.pasta, videoLogo.nomeDoQuadro(i, 'png')), png.quadradoTransparente(pedido.largura, pedido.altura, i / pedido.total));
-    return;
-  }
-  const c = videoLogo.electronDaCli({ raiz: RAIZ_APP });
-  const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'design-perfil-logo-'));
-  const ambiente = { ...process.env, DESIGN_LOGO_PEDIDO: JSON.stringify(pedido), DESIGN_LOGO_PERFIL: perfil };
-  delete ambiente.ELECTRON_RUN_AS_NODE;
-  const { spawnSync } = require('node:child_process');
-  let r;
-  try {
-    r = spawnSync(c.binario, c.args, { cwd: c.cwd, encoding: 'utf8', timeout: 10 * 60 * 1000, env: ambiente });
-  } finally {
-    fs.rmSync(perfil, { recursive: true, force: true });
-  }
-  const bloco = String(r.stdout || '').split('===QUADROS===')[1];
-  if (!bloco) throw new Error(`o Electron não desenhou os quadros${r.error ? ` (${r.error.message})` : ''}\n${String(r.stderr || '').split('\n').slice(-8).join('\n')}`);
-  const saida = JSON.parse(bloco.split('===FIM===')[0].trim());
-  if (!saida.ok) throw new Error(saida.erro || 'o Electron falhou ao desenhar os quadros, sem dizer o motivo');
-}
-
 /**
  * Mostra a mensagem e o código copia e cola; com --abrir, abre o WhatsApp com a mensagem (o
  * código vai na segunda, pelo app — ou copie daqui).
@@ -3225,7 +3134,6 @@ function main(argv) {
   if (cmd === 'reuniao') return cmdReuniao(resto);
   if (cmd === 'google') return cmdGoogle(resto);
   if (cmd === 'pix') return cmdPix(resto);
-  if (cmd === 'logo') return cmdLogo(resto);
   console.log(AJUDA);
   return undefined;
 }

@@ -65,7 +65,7 @@ test('ponte, janela e main.js conversam: nenhum canal sem dono, nenhum dono sem 
 test('toda tela do menu e todo irPara() existem em TELAS, e não há Comercial', () => {
   const telas = [...APP.match(/const TELAS = \{([^}]*)\}/)[1].matchAll(/(\w+): tela/g)].map((m) => m[1]);
   const pedidas = new Set([...HTML.matchAll(/data-tela="(\w+)"/g), ...APP.matchAll(/irPara\('(\w+)'/g)].map((m) => m[1]));
-  assert.ok(pedidas.size >= 14);
+  assert.ok(pedidas.size >= 13);
   assert.deepEqual([...pedidas].filter((t) => !telas.includes(t)), []);
   assert.ok(!telas.includes('comercial'));
 });
@@ -99,7 +99,7 @@ test('todo comando que só lê responde, com a base vazia e com a que teve agent
   const antiga = path.join(TMP, 'le-antiga');
   for (const d of [vazia, antiga]) fs.mkdirSync(d);
   fs.writeFileSync(path.join(antiga, 'base.json'), JSON.stringify({ versao: 1, ...JSON.parse(ler('test', 'fixtures', 'base-antiga.json')) }));
-  const COMANDOS = ['servico lista', 'proposta lista', 'proposta secoes', 'proposta pendencias', 'proposta numeros', 'portfolio lista', 'reuniao lista', 'briefing lista', 'cliente lista', 'contrato lista', 'contrato receita', 'projeto lista', 'projeto lista --todos', 'projeto hoje', 'designer lista', 'aprovacao lista', 'angeloia', 'apresentacao lista', 'painel', 'assistente', 'meu', 'documento lista', 'perguntar', 'memoria lista', 'memoria sugestoes', 'contatos', 'toque', 'sync estado', 'google estado', 'logo lista', 'logo loops', 'modelo lista'];
+  const COMANDOS = ['servico lista', 'proposta lista', 'proposta secoes', 'proposta pendencias', 'proposta numeros', 'portfolio lista', 'reuniao lista', 'briefing lista', 'cliente lista', 'contrato lista', 'contrato receita', 'projeto lista', 'projeto lista --todos', 'projeto hoje', 'designer lista', 'aprovacao lista', 'angeloia', 'apresentacao lista', 'painel', 'assistente', 'meu', 'documento lista', 'perguntar', 'memoria lista', 'memoria sugestoes', 'contatos', 'toque', 'sync estado', 'google estado', 'modelo lista'];
   const ver = { [vazia]: [], [antiga]: ['projeto ver pj-antigo', 'projeto briefings pj-antigo', 'cliente ver c-antigo'] };
   for (const d of [vazia, antiga]) {
     for (const c of [...COMANDOS, ...ver[d]]) {

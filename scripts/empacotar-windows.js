@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * O zip só precisa ser refeito se o Electron ou o ffmpeg mudarem de versão.
+ * O zip só precisa ser refeito se o Electron mudar de versão.
  *
  * Sem node_modules: nada do app no PC usa pacote de fora (o wrangler dá lugar à API do Worker).
  */
@@ -65,9 +65,6 @@ if (!fs.existsSync(zipElectron) || sha256(zipElectron) !== esperado) {
   }
 }
 
-const ffmpegWindows = require(path.join(__dirname, 'ffmpeg-windows'));
-const zipFfmpeg = ffmpegWindows.garantirZip({ cache: CACHE });
-
 const oficina = fs.mkdtempSync(path.join(os.tmpdir(), 'design-win-'));
 const alvo = path.join(oficina, NOME);
 execFileSync('ditto', ['-x', '-k', zipElectron, alvo]);
@@ -76,8 +73,6 @@ execFileSync('ditto', ['-x', '-k', zipElectron, alvo]);
 
 const recursos = path.join(alvo, 'resources');
 fs.rmSync(path.join(recursos, 'default_app.asar'), { force: true });
-// o animador de logo acha o ffmpeg em resources/ffmpeg/ffmpeg.exe (src/core/ffmpeg.js)
-ffmpegWindows.porNoPacote({ zip: zipFfmpeg, recursos });
 const destinoApp = path.join(recursos, 'app');
 /** Grava numa pasta os arquivos de um pacote de versão (o mesmo que a atualização sozinha leva). */
 function desembrulhar(gz, destino) {

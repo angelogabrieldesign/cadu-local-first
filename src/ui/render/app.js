@@ -629,6 +629,7 @@ async function comandosAgora() {
   }
   for (const b of document.querySelectorAll('#conteudo button')) if (!b.disabled && b.offsetParent !== null) por('Nesta tela', nomeDoBotao(b), () => b.click());
   for (const b of document.querySelectorAll('nav button[data-tela]')) por('Ir para', nomeDoBotao(b), () => irPara(b.dataset.tela));
+  for (const b of document.querySelectorAll('nav button[data-link]')) por('Ir para', b.title, () => b.click());
   const [pj, cl] = await Promise.all([chamar('projetos', { status: null }).catch(() => null), chamar('clientes', {}).catch(() => null)]);
   for (const p of (pj && pj.lista) || []) por('Projeto', p.nome, () => irPara('projetos').then(() => abrirProjeto(p.id)));
   for (const c of (cl && cl.lista) || []) por('Cliente', c.empresa ? `${c.nome} · ${c.empresa}` : c.nome, () => irPara('clientes').then(() => abrirCliente(c.id)));
@@ -4389,186 +4390,6 @@ async function verRoteiro(r) {
 
 // ── SERVIÇOS ─────────────────────────────────────────────────────────────────
 
-// ── ANIMAR LOGO ──────────────────────────────────────────────────────────────
-
-/**
- * A galeria NÃO anima nada por conta própria: os quadros vêm prontos do núcleo (`logoQuadros`, o
- * mesmo `loops.quadros` que a exportação desenha), e aqui só se troca a imagem no ritmo do fps. Se
- * a galeria e o vídeo discordarem, o defeito está num lugar só.
- */
-let logoEscolhida = null;
-let fundoDaPrevia = null;
-const FUNDOS_DA_PREVIA = [['claro', 'Claro'], ['escuro', 'Escuro'], ['xadrez', 'Transparente']];
-/** Quanto texto de prévia a galeria segura: passando disso, solta a dos cards fora da tela. */
-const TETO_DA_GALERIA = 120 * 1024 * 1024;
-
-async function telaLogo() {
-  const d = await chamar('logos');
-  const atual = d.lista.find((l) => l.id === logoEscolhida) || d.lista[0] || null;
-  logoEscolhida = atual ? atual.id : null;
-
-  const importarTexto = async (texto, nome) => {
-    const r = await chamar('logoImportar', texto === undefined ? {} : { texto, nome });
-    if (!r) return;
-    logoEscolhida = r.id;
-    aviso(r.novo ? `Logo guardada: ${r.nome}` : `${r.nome} já estava guardada`);
-    for (const a of r.avisos) aviso(a, 'erro');
-    recarregar();
-  };
-  const escolher = h('button', { class: 'botao chamar' }, icone('mais'), 'Escolher SVG');
-  escolher.addEventListener('click', () => executar(escolher, () => importarTexto()));
-
-  const soltar = h('div', { class: 'soltar-logo' }, h('strong', {}, 'Solte aqui a logo em SVG'), h('span', {}, 'exportada do Figma, com o texto em contorno e as camadas separadas'));
-  soltar.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    soltar.classList.add('por-cima');
-  });
-  soltar.addEventListener('dragleave', () => soltar.classList.remove('por-cima'));
-  soltar.addEventListener('drop', (e) => {
-    e.preventDefault();
-    soltar.classList.remove('por-cima');
-    const arquivo = e.dataTransfer && e.dataTransfer.files[0];
-    if (!arquivo) return;
-    if (!/\.svg$/i.test(arquivo.name)) {
-      aviso('a logo precisa estar em SVG', 'erro');
-      return;
-    }
-    executar(null, async () => importarTexto(await arquivo.text(), arquivo.name));
-  });
-
-  const partes = [cabeca('Animar logo', 'Loops da logo em movimento, para usar em vídeo: MOV ProRes com fundo transparente (Premiere, After Effects) ou MP4.', [escolher]), soltar];
-  if (!atual) {
-    partes.push(h('div', { class: 'vazio' }, h('strong', {}, 'Nenhuma logo ainda'), 'Solte o SVG acima ou use "Escolher SVG".'));
-    return h('div', { class: 'tela' }, partes);
-  }
-
-  if (d.lista.length > 1) {
-    const seletor = h('select', {}, d.lista.map((l) => h('option', { value: l.id, selected: l.id === atual.id }, l.nome)));
-    seletor.addEventListener('change', () => {
-      logoEscolhida = seletor.value;
-      recarregar();
-    });
-    partes.push(h('label', { class: 'campo escolha-logo' }, h('span', {}, 'Logo'), seletor));
-  }
-  for (const a of atual.avisos || []) partes.push(h('div', { class: 'faixa-aviso' }, h('span', {}, h('strong', {}, 'Atenção: '), a)));
-
-  const palcos = [];
-  const pintar = (modo) => {
-    for (const p of palcos) p.dataset.fundo = modo;
-    for (const b of seletorDeFundo.querySelectorAll('button')) b.classList.toggle('ativo', b.dataset.modo === modo);
-  };
-  const seletorDeFundo = h('div', { class: 'fundo-previa', role: 'group', 'aria-label': 'Fundo da prévia' }, h('span', {}, 'Fundo da prévia:'),
-    FUNDOS_DA_PREVIA.map(([modo, rotulo]) => h('button', { dados: { modo }, onclick: () => { fundoDaPrevia = modo; pintar(modo); } }, rotulo)));
-  partes.push(seletorDeFundo);
-  let fundoDaLogo = null;
-  // o que cada card segura (para soltar os de fora da tela quando a galeria passa do teto)
-  const carregados = new Map();
-  const visiveis = new Set();
-  let guardado = 0;
-  const soltarForaDaTela = () => {
-    for (const [cartao, c] of carregados) {
-      if (guardado <= TETO_DA_GALERIA) break;
-      if (visiveis.has(cartao)) continue;
-      c.soltar();
-      guardado -= c.bytes;
-      carregados.delete(cartao);
-    }
-  };
-  const carregar = async (loop, palco, rodape, cartao) => {
-    const previa = await chamar('logoQuadros', { id: atual.id, loop: loop.id });
-    if (!previa) return;
-    const { fps, quadros, reduzida, achatada, avisoPecas } = previa;
-    if (!fundoDaLogo) {
-      fundoDaLogo = previa.fundo;
-      pintar(fundoDaPrevia || fundoDaLogo || 'claro');
-    }
-    const urls = quadros.map((q) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(q)}`);
-    const img = h('img', { src: urls[0], alt: `${atual.nome} — ${loop.nome}` });
-    palco.replaceChildren(img);
-    tocarQuadros(img, urls, fps);
-    const avisos = [];
-    if (reduzida) avisos.push(h('span', { class: 'dica' }, 'prévia com menos quadros (logo pesada); o vídeo sai inteiro'));
-    if (achatada) avisos.push(h('span', { class: 'dica aviso-pecas' }, avisoPecas || 'logo achatada: exporte com camadas para estes ficarem melhores'));
-    rodape.append(...avisos);
-    const bytes = urls.reduce((n, u) => n + u.length, 0);
-    carregados.set(cartao, {
-      bytes,
-      // a imagem sai da página (a animação para sozinha) e o card volta a pedir quando aparecer
-      soltar: () => {
-        palco.replaceChildren();
-        for (const a of avisos) if (a.remove) a.remove();
-        cartao.dataset.previa = '';
-      },
-    });
-    guardado += bytes;
-    cartao.dataset.previa = 'pronta';
-    soltarForaDaTela();
-  };
-  // os cards continuam observados: o que sai da tela pode ter a prévia solta e pedir de novo
-  const aparecer = new IntersectionObserver((vistos) => {
-    for (const v of vistos) {
-      if (!v.isIntersecting) {
-        visiveis.delete(v.target);
-        continue;
-      }
-      visiveis.add(v.target);
-      v.target.dispatchEvent(new Event('aparece'));
-    }
-  }, { rootMargin: '300px' });
-  const cartoes = d.loops.map((loop, i) => {
-    const baixar = (formato) => {
-      const f = d.formatos[formato];
-      const b = h('button', { class: `baixar-formato ${formato === 'prores' ? 'principal' : ''}`, title: f.uso }, h('strong', {}, f.botao), h('span', {}, f.linha));
-      b.addEventListener('click', () => executar(b, () => chamar('logoExportar', { id: atual.id, loop: loop.id, formato }), (r) => (r ? `Salvo: ${r.arquivo}` : null)));
-      return b;
-    };
-    const palco = h('div', { class: 'palco-logo', dados: { fundo: fundoDaPrevia || 'claro' } });
-    palcos.push(palco);
-    const rodape = h('div', { class: 'rodape-loop' }, h('strong', {}, loop.nome), h('span', { class: 'dica' }, loop.resumo));
-    const cartao = h('section', { class: 'cartao loop-logo', style: { '--i': i } },
-      palco,
-      rodape,
-      h('div', { class: 'formatos-loop' }, Object.keys(d.formatos).map(baixar)));
-    // uma vez por card enquanto a prévia estiver guardada (ou sendo pedida)
-    cartao.addEventListener('aparece', () => {
-      if (cartao.dataset.previa) return;
-      cartao.dataset.previa = 'pedida';
-      executar(null, () => carregar(loop, palco, rodape, cartao).finally(() => { if (cartao.dataset.previa === 'pedida') cartao.dataset.previa = ''; }));
-    });
-    aparecer.observe(cartao);
-    return cartao;
-  });
-  pintar(fundoDaPrevia || 'claro');
-  partes.push(h('div', { class: 'grade galeria-logo' }, cartoes));
-  partes.push(h('p', { class: 'dica' }, `${d.padrao.largura}×${d.padrao.altura} · ${d.padrao.fps} fps · ${d.padrao.duracao} s por volta (provisório: resolução, fps e duração ficam ajustáveis na próxima etapa).`));
-  return h('div', { class: 'tela' }, partes);
-}
-
-/** Troca a imagem no ritmo do vídeo. Para sozinha quando a tela sai (a imagem deixa a página). */
-function tocarQuadros(img, urls, fps) {
-  const inicio = performance.now();
-  const passo = (agora) => {
-    if (!img.isConnected && performance.now() - inicio > 2000) return;
-    const i = Math.floor(((agora - inicio) / 1000) * fps) % urls.length;
-    if (img.dataset.quadro !== String(i)) {
-      img.dataset.quadro = String(i);
-      img.src = urls[i];
-    }
-    requestAnimationFrame(passo);
-  };
-  requestAnimationFrame(passo);
-}
-
-/**
- * Arquivo solto fora da área certa não pode fazer a janela "abrir" o arquivo no lugar do app. Só
- * arrasto de ARQUIVO: o arrasto interno de cartão (text/plain) continua como era.
- */
-for (const tipo of ['dragover', 'drop']) {
-  document.addEventListener(tipo, (e) => {
-    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
-  });
-}
-
 async function telaServicos() {
   const d = await chamar('servicos');
   const grupos = new Map();
@@ -4641,10 +4462,20 @@ function novoServico(categorias) {
 
 // ── início ───────────────────────────────────────────────────────────────────
 
-const TELAS = { inicio: telaInicio, configuracoes: telaConfiguracoes, operacao: telaOperacao, documentos: telaDocumentos, apresentacoes: telaApresentacao, propostas: telaPropostas, clientes: telaClientes, projetos: telaProjetos, calendario: telaCalendario, mensais: telaMensais, portfolio: telaPortfolio, briefing: telaBriefing, servicos: telaServicos, logo: telaLogo };
+const TELAS = { inicio: telaInicio, configuracoes: telaConfiguracoes, operacao: telaOperacao, documentos: telaDocumentos, apresentacoes: telaApresentacao, propostas: telaPropostas, clientes: telaClientes, projetos: telaProjetos, calendario: telaCalendario, mensais: telaMensais, portfolio: telaPortfolio, briefing: telaBriefing, servicos: telaServicos };
 
-for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => irPara(b.dataset.tela));
+for (const b of document.querySelectorAll('nav button[data-tela]')) b.addEventListener('click', () => irPara(b.dataset.tela));
 for (const b of document.querySelectorAll('[data-link]')) b.addEventListener('click', () => chamar('abrirLink', { url: b.dataset.link }));
+
+/**
+ * Arquivo solto na janela não pode abrir no lugar do app. Só
+ * arrasto de ARQUIVO: o arrasto interno de cartão (text/plain) continua como era.
+ */
+for (const tipo of ['dragover', 'drop']) {
+  document.addEventListener(tipo, (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
+  });
+}
 
 const botaoSincronizar = document.getElementById('sincronizar');
 botaoSincronizar.addEventListener('click', async () => {

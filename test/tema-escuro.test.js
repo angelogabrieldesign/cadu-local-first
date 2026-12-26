@@ -129,10 +129,10 @@ const TEMA = new Set([
 const ehTema = (r) => r.partes.every((p) => TEMA.has(p));
 
 /**
- * Claros fixos DE PROPÓSITO, nos dois temas (comparação exata por parte do seletor):
- * o xadrez/fundos da prévia do logo mostram o transparente; as pílulas das redes têm as cores das redes.
+ * Claros fixos DE PROPÓSITO, nos dois temas (comparação exata por parte do seletor): as pílulas das
+ * redes têm as cores das redes.
  */
-const CLARO_PERMITIDO = new Set(['.palco-logo', '.palco-logo[data-fundo="claro"]', '.rede', '.rede.instagram']);
+const CLARO_PERMITIDO = new Set(['.rede', '.rede.instagram']);
 
 /**
  * Texto com cor fixa: só em superfícies que NÃO mudam com o tema (lateral e topo da gaveta são
@@ -154,8 +154,6 @@ const VALOR_NEUTRO = /^(inherit|currentcolor|transparent|initial|unset|revert|no
 const EFEITO_PERMITIDO = new Set([]);
 
 const TEMA_POR_ATRIBUTO = /\[[^\]=]*[~*^$|]?=\s*["']?[^\]]*escuro|:(?:is|where|has|not)\([^)]*\.escuro(?![\w-])/i;
-// "escuro" em atributo que NÃO é o tema: o fundo da prévia do logo (escolha do fundo do vídeo, igual nos dois temas)
-const ATRIBUTO_ESCURO_PERMITIDO = new Set(['.palco-logo[data-fundo="escuro"]']);
 const TEMA_DO_SISTEMA = /@media[^{]*prefers-color-scheme/i;
 
 function violacoes(css) {
@@ -164,7 +162,7 @@ function violacoes(css) {
   for (const r of regras(css)) {
     // 3. regra de tema fora do lugar: `.escuro` como primeira classe de um composto (body.escuro, .escuro .x, html.escuro),
     //    ou por atributo (`body[class~="escuro"]`, `[class*=escuro]`)
-    const temaFora = r.partes.filter((p) => (/(^|[\s>+~])[a-z]*\.escuro(?![\w-])/i.test(p) || (TEMA_POR_ATRIBUTO.test(p) && !ATRIBUTO_ESCURO_PERMITIDO.has(p))) && !TEMA.has(p));
+    const temaFora = r.partes.filter((p) => (/(^|[\s>+~])[a-z]*\.escuro(?![\w-])/i.test(p) || TEMA_POR_ATRIBUTO.test(p)) && !TEMA.has(p));
     if (temaFora.length) achados.push(`tema fora do bloco de tokens: ${temaFora.join(', ')}`);
     if (ehTema(r)) continue;
     for (const { prop, valor } of r.decl) {
@@ -209,9 +207,9 @@ test('11.1 C7: texto escuro no verde (decisão dele, 01/10/2026) — botão e it
   assert.match(CSS, /--verde-tinta:\s*#0f2a18/);
 });
 
-test('11.1 M-1: o selecionado usa os tokens --ativo-* (aba, fundo da prévia, formato principal)', () => {
+test('11.1 M-1: o selecionado usa os tokens --ativo-* (aba)', () => {
   const corpo = (sel) => (regras(CSS).find((r) => r.seletor === sel) || { decl: [] }).decl.map((d) => `${d.prop}: ${d.valor}`).join('; ');
-  for (const sel of ['.abas button.ativo', '.fundo-previa button.ativo', '.baixar-formato.principal']) {
+  for (const sel of ['.abas button.ativo']) {
     assert.match(corpo(sel), /background: var\(--ativo-fundo\)/, sel);
     assert.match(corpo(sel), /color: var\(--ativo-texto\)/, sel);
   }
@@ -241,7 +239,7 @@ const MUTACOES = [
   ['color: #c8413b (C4)', (c) => c.replace('.perigo-texto { color: var(--perigo-texto);', '.perigo-texto { color: #c8413b;')],
   ['.escuro .x sem body', (c) => `${c}\n.escuro .cartao { background: #1c1d20; }\n`],
   ['.redemoinho (começa com .rede)', (c) => `${c}\n.redemoinho { background: #fff; }\n`],
-  ['.palco-logo .painel-novo', (c) => `${c}\n.palco-logo .painel-novo { background: #fafafa; }\n`],
+  ['.rede .painel-novo', (c) => `${c}\n.rede .painel-novo { background: #fafafa; }\n`],
   ['N-1: --fundo local #fff', (c) => `${c}\n.novo { --fundo: #fff; background: var(--fundo); }\n`],
   ['N-1: --tx local de texto escuro', (c) => `${c}\n.novo { --tx: #222; color: var(--tx); }\n`],
   ['N-1: --fundo local em @media', (c) => `${c}\n@media (max-width: 900px) { .novo { --fundo: rgb(250 250 250); } }\n`],

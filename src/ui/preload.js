@@ -34,7 +34,6 @@ const canais = [
   'projetoInstagramCriar',
   'servicos', 'servicoNovo', 'servicoEditar', 'servicoRemover',
   'entreEstado', 'entreAgora', 'entreLigar', 'entreCopiarChave', 'googleEstado', 'googleConectar',
-  'logos', 'logoImportar', 'logoQuadros', 'logoExportar',
 ];
 
 const api = {};

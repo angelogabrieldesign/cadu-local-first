@@ -21,6 +21,7 @@ const SERVIDOR = MARCA.urlBase;
 const FORA = new Set(['versao', 'atualizadoEm', ...DO_STUDIO]);
 /** O registro (`lista/id` ou `@chave`) é de uma chave que não sincroniza? */
 const deFora = (chave) => FORA.has(chave.startsWith('@') ? chave.slice(1) : chave.split('/')[0]);
+// logos/ vem de quando o app animava logo: as que a pessoa guardou continuam viajando
 const PASTAS = ['documentos', 'contratos', 'diagnostico', 'referencias', 'logos'];
 const PASTAS_SITE = ['img', 'aprovacao', 'apresentacao'];
 const E_TEMPORARIO = (nome) => nome.startsWith('.') || nome.endsWith('.tmp') || nome.endsWith('.baixando');

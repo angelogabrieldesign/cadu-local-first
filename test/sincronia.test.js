@@ -274,12 +274,21 @@ test('QA A1 da 8.2: estado gravado antes do conserto (sem a lista de pastas) nã
   assert.equal(fs.readFileSync(path.join(pc.dados, 'referencias', 'j1-r9.png'), 'utf8'), 'print novo do mac');
 });
 
-const logo = require('../src/core/logo');
+// o app não importa mais logo: aqui os arquivos são gravados como a versão antiga os deixava
 const svgDe = (cor) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="5" fill="${cor}"/><circle cx="7" cy="7" r="2"/></svg>`;
+const daLogo = (dir, id, ext) => path.join(dir, 'logos', `${id}.${ext}`);
+function guardarLogo(dir, cor, nome, instante) {
+  const id = `logo-${require('node:crypto').createHash('sha256').update(cor).digest('hex').slice(0, 10)}`;
+  fs.mkdirSync(path.join(dir, 'logos'), { recursive: true });
+  fs.writeFileSync(daLogo(dir, id, 'svg'), svgDe(cor));
+  fs.writeFileSync(daLogo(dir, id, 'json'), JSON.stringify({ id, nome, instante, avisos: [] }));
+  return { id };
+}
+const logosEm = (dir) => (fs.existsSync(path.join(dir, 'logos')) ? fs.readdirSync(path.join(dir, 'logos')).filter((f) => !f.startsWith('.')).sort() : []);
 
 test('9.1 (A1 da 8.2 para logos/): o PC na versão antiga não conhece logos/; atualizado, baixa a logo que ficou para trás', async () => {
   const mac = em('mac');
-  const l = logo.importar({ dir: mac.dados, texto: svgDe('#e4572e'), nome: 'marca-velha.svg', instante: 1 });
+  const l = guardarLogo(mac.dados, '#e4572e', 'marca-velha', 1);
   await ciclo('mac', 12000);
 
   const pc = em('pc');
@@ -293,38 +302,59 @@ test('9.1 (A1 da 8.2 para logos/): o PC na versão antiga não conhece logos/; a
     sincronia.PASTAS.splice(i, 0, 'logos');
   }
   assert.equal(antigo.baixados, 0);
-  assert.deepEqual(logo.listar(pc.dados), []);
+  assert.deepEqual(logosEm(pc.dados), []);
 
   const atualizado = await ciclo('pc', 12002);
   assert.equal(atualizado.baixados, 2, JSON.stringify(atualizado)); // o SVG e o registro
-  assert.deepEqual(logo.listar(pc.dados).map((x) => x.id), [l.id]);
+  assert.deepEqual(logosEm(pc.dados), [`${l.id}.json`, `${l.id}.svg`]);
   assert.equal((await ciclo('pc', 12003)).baixados, 0, 'o esquecimento é uma vez só');
 });
 
 test('9.1: logo importada num computador aparece no outro, nos dois sentidos — só SVG e registro', async () => {
   const mac = em('mac');
-  const doMac = logo.importar({ dir: mac.dados, texto: svgDe('#17bebb'), nome: 'do-mac.svg', instante: 10 });
+  const doMac = guardarLogo(mac.dados, '#17bebb', 'do-mac', 10);
   fs.writeFileSync(path.join(mac.dados, 'logos', `.${doMac.id}.svg.123.tmp`), 'meio arquivo');
   await ciclo('mac', 13000);
   const pc = em('pc');
   await ciclo('pc', 13001);
-  const noPc = logo.buscar(pc.dados, doMac.id);
-  assert.equal(noPc.svg, logo.buscar(mac.dados, doMac.id).svg);
-  assert.equal(noPc.nome, 'do-mac');
+  for (const ext of ['svg', 'json']) assert.equal(fs.readFileSync(daLogo(pc.dados, doMac.id, ext), 'utf8'), fs.readFileSync(daLogo(mac.dados, doMac.id, ext), 'utf8'));
   assert.ok(!fs.readdirSync(path.join(pc.dados, 'logos')).some((f) => f.startsWith('.')), 'o temporário não viaja');
 
   // a volta: o PC importa, o Mac recebe; e a lista dos dois fica igual
-  const doPc = logo.importar({ dir: pc.dados, texto: svgDe('#f2c230'), nome: 'do-pc.svg', instante: 20 });
+  const doPc = guardarLogo(pc.dados, '#f2c230', 'do-pc', 20);
   await ciclo('pc', 13002);
   await ciclo('mac', 13003);
-  assert.equal(logo.buscar(mac.dados).id, doPc.id, 'a mais nova, no Mac, é a que veio do PC');
-  const ids = (d) => logo.listar(d).map((x) => x.id);
-  assert.deepEqual(ids(mac.dados), ids(pc.dados));
-  const arquivos = fs.readdirSync(path.join(pc.dados, 'logos')).filter((f) => !f.startsWith('.'));
+  assert.ok(logosEm(mac.dados).includes(`${doPc.id}.svg`), 'a que veio do PC está no Mac');
+  assert.deepEqual(logosEm(mac.dados), logosEm(pc.dados));
+  const arquivos = logosEm(pc.dados);
   assert.ok(arquivos.every((f) => /^logo-[0-9a-f]{10}\.(svg|json)$/.test(f)), arquivos.join(' '));
   // o servidor não lê a logo
   const selados = [...env.ARQUIVOS.objetos].filter(([k]) => k.startsWith('dados/')).map(([, o]) => o.b.toString('latin1')).join(' ');
   assert.ok(!selados.includes('do-pc') && !selados.includes('<svg'), 'o servidor não lê nome nem SVG');
+});
+
+test('o app não anima mais logo, e as que já existiam ficam: abrir, salvar e sincronizar não apagam em nenhum dos dois', async () => {
+  const mac = em('mac');
+  guardarLogo(mac.dados, '#5b2a86', 'antiga', 30);
+  await ciclo('mac', 13500);
+  const pc = em('pc');
+  await ciclo('pc', 13501);
+  const antes = logosEm(mac.dados).map((f) => [f, fs.readFileSync(path.join(mac.dados, 'logos', f), 'utf8')]);
+  assert.ok(antes.length >= 2);
+
+  // edita dos dois lados e sincroniza de novo
+  em('mac');
+  const base = store.carregar();
+  clientesMod.criar(base, { nome: 'Cliente Exemplo', em: '2026-10-01' });
+  store.salvar(base);
+  await ciclo('mac', 13502);
+  em('pc');
+  await ciclo('pc', 13503);
+  store.salvar(store.carregar());
+  await ciclo('pc', 13504);
+  em('mac');
+  await ciclo('mac', 13505);
+  for (const m of [mac, pc]) assert.deepEqual(logosEm(m.dados).map((f) => [f, fs.readFileSync(path.join(m.dados, 'logos', f), 'utf8')]), antes);
 });
 
 const briefingMod = require('../src/core/briefing');

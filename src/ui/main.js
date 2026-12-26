@@ -13,7 +13,7 @@ const store = require('../core/store/base');
 
 const quedas = require('../core/quedas');
 const COMPUTADOR = os.hostname();
-if (!process.env.DESIGN_RETRATO_PEDIDO && !process.env.DESIGN_LOGO_PEDIDO) {
+if (!process.env.DESIGN_RETRATO_PEDIDO) {
   const dirDados = store.diretorioDados();
   const semVideo = process.argv.includes('--sem-aceleracao') || quedas.semAceleracao(dirDados);
   if (semVideo) app.disableHardwareAcceleration();
@@ -63,9 +63,6 @@ const { MARCA, EU } = require('../core/marca');
 
 const NOME_DO_APP = 'App de Design';
 const retratos = require('../core/retratos');
-const logo = require('../core/logo');
-const loops = require('../core/loops');
-const videoLogo = require('../core/video-logo');
 const angeloia = require('../core/angeloia');
 const { umaPorVez } = require('../core/uma-por-vez');
 // só a chave "Atualizar sozinho"; o atualizar em si roda na thread (versoes-trabalho.js)
@@ -758,37 +755,6 @@ const canais = {
   },
   projetoMandarDesigner: ({ id, demandaId }) => gravando((base) => delegacao.mandar(base, id, demandaId)),
 
-  logos: () => ({ lista: logo.listar(store.diretorioDados()), loops: loops.LOOPS, padrao: loops.PADRAO, formatos: videoLogo.FORMATOS }),
-  /**
-   * Arrastado na janela, o SVG chega como TEXTO (`file.text()` na janela): não precisa do caminho
-   * do arquivo, que o Electron novo não entrega mais pelo `File.path`. Sem texto, abre o diálogo.
-   */
-  logoImportar: async ({ texto, nome } = {}) => {
-    let t = texto;
-    let n = nome;
-    if (typeof t !== 'string') {
-      const r = await dialog.showOpenDialog(janela, { title: 'Logo em SVG', properties: ['openFile'], filters: [{ name: 'SVG', extensions: ['svg'] }] });
-      if (r.canceled || !r.filePaths[0]) return null;
-      t = fs.readFileSync(r.filePaths[0], 'utf8');
-      n = path.basename(r.filePaths[0]);
-    }
-    return logo.importar({ dir: store.diretorioDados(), texto: t, nome: n });
-  },
-  logoQuadros: ({ id, loop }) => loops.previa(loop, { svg: logo.buscar(store.diretorioDados(), id).svg }),
-  logoExportar: async ({ id, loop, formato }) => {
-    const l = logo.buscar(store.diretorioDados(), id);
-    const r = await dialog.showSaveDialog(janela, {
-      title: `Salvar ${videoLogo.FORMATOS[formato] ? videoLogo.FORMATOS[formato].nome : 'vídeo'}`,
-      defaultPath: path.join(app.getPath('downloads'), videoLogo.nomeSugerido(l.nome, loop, formato)),
-      filters: [{ name: videoLogo.FORMATOS[formato].nome, extensions: [videoLogo.FORMATOS[formato].ext] }],
-    });
-    if (r.canceled || !r.filePath) return null;
-    const vez = filaDeVideos.then(() => videoLogo.exportar({ svg: l.svg, loop, formato, saida: r.filePath, rasterizar: rasterizarLogo }));
-    filaDeVideos = vez.catch(() => {});
-    const feito = await vez;
-    shell.showItemInFolder(feito.arquivo);
-    return feito;
-  },
   projetoAtribuir: ({ id, demandaId, designerId, custo }) => gravando((base) => projetos.atribuir(base, id, demandaId, designerId || null, { custo }).responsavel),
   projetoAprovarInterno: ({ id, demandaId, nota }) => gravando((base) => projetos.aprovarInterno(base, id, demandaId, { nota }).titulo),
   projetoDevolver: ({ id, demandaId, motivo, prazo }) => gravando((base) => projetos.devolver(base, id, demandaId, { motivo, prazo }).titulo),
@@ -1196,11 +1162,6 @@ async function printsPendentes() {
   }
 }
 
-let filaDeVideos = Promise.resolve();
-function rasterizarLogo(pedido) {
-  return videoLogo.rasterizarNoChromium({ ...pedido, criarJanela: (opcoes) => new BrowserWindow(opcoes) });
-}
-
 /** Um retrato de cada vez: dois ao mesmo tempo gravariam o `index.json` um por cima do outro. */
 let filaDeRetratos = Promise.resolve();
 function retratarPagina(pedido) {
@@ -1401,10 +1362,6 @@ app.setName(NOME_DO_APP);
 const PEDIDO_DE_RETRATO = process.env.DESIGN_RETRATO_PEDIDO;
 if (PEDIDO_DE_RETRATO) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'design-retrato-')));
 
-const PEDIDO_DE_LOGO = process.env.DESIGN_LOGO_PEDIDO;
-// o perfil vem da CLI, que o apaga depois que este processo sai
-if (PEDIDO_DE_LOGO) app.setPath('userData', process.env.DESIGN_LOGO_PERFIL || fs.mkdtempSync(path.join(os.tmpdir(), 'design-perfil-logo-')));
-
 /**
  * O PC busca a versão nova ao abrir e a cada 3 horas (`core/versoes.js`); no Mac não, porque é lá
  * que as versões nascem. A nova vale na próxima abertura — o aviso diz isso.
@@ -1443,19 +1400,6 @@ function criarAtalhosNoWindows() {
 }
 
 app.whenReady().then(async () => {
-  if (PEDIDO_DE_LOGO) {
-    if (app.dock) app.dock.hide();
-    let saida;
-    try {
-      await rasterizarLogo(JSON.parse(PEDIDO_DE_LOGO));
-      saida = { ok: true };
-    } catch (erro) {
-      saida = { ok: false, erro: videoLogo.mensagemDe(erro) };
-    }
-    process.stdout.write(`\n===QUADROS===\n${JSON.stringify(saida)}\n===FIM===\n`);
-    app.exit(0);
-    return;
-  }
   enderecoLocal = await iniciarServidor();
   if (PEDIDO_DE_RETRATO) {
     let saida;
