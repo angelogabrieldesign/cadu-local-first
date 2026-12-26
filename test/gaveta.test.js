@@ -76,3 +76,12 @@ test('reabrir a ficha que está por baixo volta até ela com o conteúdo novo, s
   g.abrirGaveta({ titulo: 'Outra', miolo: [] });
   assert.equal(temVoltar(g), false, 'fechar esvazia a pilha');
 });
+
+test('com `chave`, trocar o título da ficha não a empilha sobre si, e duas de mesmo nome não se confundem', () => {
+  const g = montarGaveta();
+  g.abrirGaveta({ chave: 'tarefa|1', rotulo: 'Projeto', titulo: 'Logo', miolo: [] });
+  g.abrirGaveta({ chave: 'tarefa|1', rotulo: 'Projeto', titulo: 'Logo final', miolo: [] });
+  assert.equal(temVoltar(g), false);
+  g.abrirGaveta({ chave: 'tarefa|2', rotulo: 'Projeto', titulo: 'Logo final', miolo: [] });
+  assert.equal(temVoltar(g), true, 'é outra tarefa, com o mesmo nome');
+});

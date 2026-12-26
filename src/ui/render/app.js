@@ -74,13 +74,32 @@ const nomeLink = (texto, aoClicar) => h('button', { class: 'nome-link', onclick:
 
 const numerosEmFila = (pares) => h('div', { class: 'numeros' }, pares.map(([rotulo, valor]) => h('div', {}, h('span', {}, rotulo), h('strong', {}, valor))));
 
-const abreEFecha = (titulo, conteudo, aberto = false) =>
-  h('details', { class: 'mais', open: aberto }, h('summary', {}, icone('direita'), titulo), h('div', {}, conteudo));
+/** `resumo` conta, com a parte fechada, o que há dentro dela. */
+const abreEFecha = (titulo, conteudo, aberto = false, resumo = null) =>
+  h('details', { class: 'mais', open: aberto, dados: { secao: titulo } }, h('summary', {}, icone('direita'), titulo, resumo ? h('span', { class: 'resumo' }, resumo) : null), h('div', {}, conteudo));
 
-/** `opcoes`: `[valor, rótulo, quantos]`. O escolhido fica marcado também para o leitor de tela. */
+/** `opcoes`: `[valor, rótulo, quantos, cor da situação]`. O escolhido fica marcado também para o leitor de tela. */
 const filtrosComConta = (opcoes, atual, aoEscolher) =>
-  h('div', { class: 'filtros-conta' }, opcoes.map(([valor, rotulo, quantos]) =>
-    h('button', { 'aria-pressed': String(valor === atual), onclick: () => aoEscolher(valor) }, rotulo, h('b', {}, String(quantos)))));
+  h('div', { class: 'filtros-conta' }, opcoes.map(([valor, rotulo, quantos, cor]) =>
+    h('button', { 'aria-pressed': String(valor === atual), dados: { foco: `filtro-${valor}` }, onclick: () => aoEscolher(valor) },
+      cor ? situacao(cor, rotulo) : rotulo, h('b', {}, String(quantos)))));
+
+/** Poucas opções lado a lado, uma acesa. `opcoes`: `[valor, rótulo, quantos]`. */
+const seletor = (nome, opcoes, atual, aoEscolher) =>
+  h('div', { class: 'abas', role: 'group', 'aria-label': nome }, opcoes.map(([valor, rotulo, quantos]) =>
+    h('button', { class: valor === atual ? 'ativo' : '', 'aria-pressed': String(valor === atual), dados: { foco: `${nome}-${valor}` }, onclick: () => aoEscolher(valor) },
+      rotulo, quantos === undefined ? null : h('b', {}, String(quantos)))));
+
+/** Redesenha sem tirar o foco de quem usa o teclado: o elemento novo de mesmo `data-foco` o recebe. */
+function mantendoFoco(raiz, desenhar) {
+  const antes = raiz.contains(document.activeElement) ? document.activeElement.dataset.foco : null;
+  desenhar();
+  const novo = antes ? [...raiz.querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === antes) : null;
+  if (novo) novo.focus({ preventScroll: true });
+}
+
+/** O núcleo diz "demanda" e a tela diz "tarefa". O que está entre aspas é da pessoa e não muda. */
+const emTarefas = (texto) => String(texto ?? '').split(/("[^"]*")/).map((parte, i) => (i % 2 ? parte : parte.replace(/\b([Dd])emanda(s?)\b/g, (_, d, s) => `${d === 'D' ? 'T' : 't'}arefa${s}`))).join('');
 
 /** Tela ou lista vazia. `pet`: parado (ainda não começou), feliz (está em dia), pensativo (não achei). */
 const nada = (pet, titulo, texto, ...acoes) =>
@@ -95,7 +114,7 @@ let MARCA_DO_APP = { nome: '', primeiroNome: '', instagram: '', instagramUrl: ''
 
 async function chamar(canal, dados) {
   const r = await window.design[canal](dados);
-  if (!r.ok) throw new Error(r.erro);
+  if (!r.ok) throw new Error(emTarefas(r.erro));
   return r.dados;
 }
 
@@ -151,15 +170,15 @@ async function executar(botao, fn, sucesso) {
 function botaoApagar(rotulo, canal, dados, depois, { pergunta = null, pequeno = true, soIcone = false } = {}) {
   const botao = soIcone
     ? h('button', { class: 'icone apagar', title: `Apagar ${rotulo}`, 'aria-label': `Apagar ${rotulo}` }, icone('lixo'))
-    : h('button', { class: `botao ${pequeno ? 'pequeno ' : ''}perigo` }, icone('lixo'), rotulo);
+    : h('button', { class: `botao ${pequeno ? 'pequeno ' : ''}perigo` }, icone('lixo'), `Apagar ${rotulo}`);
   botao.addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (!await confirmarNaTela(pergunta || `Apagar ${rotulo.toLowerCase()}? Isso não volta.`)) return;
+    if (!await confirmarNaTela(pergunta || `Apagar ${rotulo.toLowerCase()}? Isso não volta.`, { sim: `Apagar ${rotulo}`, perigo: true })) return;
     botao.classList.add('carregando');
     try {
       await chamar(canal, dados);
     } catch (erro) {
-      if (!/mesmo assim/i.test(erro.message) || !await confirmarNaTela(`${erro.message}\n\nApagar mesmo assim?`)) {
+      if (!/mesmo assim/i.test(erro.message) || !await confirmarNaTela(`${erro.message}\n\nApagar mesmo assim?`, { sim: 'Apagar mesmo assim', perigo: true })) {
         aviso(erro.message, 'erro');
         botao.classList.remove('carregando');
         return;
@@ -353,9 +372,10 @@ function voltarGaveta() {
 }
 
 /**
- * Uma pergunta curta, na gaveta.
+ * Uma pergunta curta, na gaveta. Com uma ficha por baixo, responder volta para ela quando
+ * `voltar` pede; `escolha.falta` é o aviso de quem confirma sem marcar nada.
  */
-function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, confirmar = 'Confirmar', permitirVazio = false, escolha = null, chave = null }) {
+function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, confirmar = 'Confirmar', permitirVazio = false, escolha = null, chave = null, voltar = false }) {
   return new Promise((resolve) => {
     const campo = multilinha
       ? h('textarea', { rows: multilinha === true ? 4 : multilinha, placeholder: dica }, valor)
@@ -375,10 +395,13 @@ function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, 
     const responder = (texto) => {
       if (respondido) return;
       respondido = true;
-      fecharGaveta();
+      if (voltar) voltarGaveta();
+      else fecharGaveta();
       resolve(texto);
     };
+    // Fechar a gaveta também passa por aqui, inclusive depois de responder: sem a guarda, o nulo chegava antes do texto.
     const desistir = () => {
+      if (respondido) return;
       respondido = true;
       resolve(null);
     };
@@ -387,6 +410,7 @@ function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, 
     ok.addEventListener('click', () => {
       const texto = campo.value.trim();
       if (!texto && !permitirVazio) return campo.focus();
+      if (escolha && escolha.falta && !marcadas.size) return aviso(escolha.falta, 'erro');
       responder(escolha ? { texto, escolhas: [...marcadas] } : texto);
     });
     const cancelar = h('button', { class: 'botao secundario' }, 'Cancelar');
@@ -400,14 +424,13 @@ function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, 
     });
 
     abrirGaveta({
-      rotulo: 'Só isso',
+      rotulo: null,
       titulo,
       miolo: [
-        h('section', { class: 'secao-gaveta', style: { '--i': 0 } },
-          h('div', { class: 'caixa' },
-            h('label', { class: 'campo' }, rotulo, campo),
-            caixas ? h('div', { class: 'campo', style: { 'margin-top': '12px' } }, escolha.rotulo, h('div', { class: 'opcoes-marcar' }, caixas)) : null,
-            rascunho ? avisoDeRascunho(rascunho) : null)),
+        h('div', { class: 'formulario' },
+          caixas ? h('div', { class: 'campo' }, escolha.rotulo, h('div', { class: 'opcoes-empilhadas' }, caixas)) : null,
+          h('label', { class: 'campo' }, rotulo, campo),
+          rascunho ? avisoDeRascunho(rascunho) : null),
       ],
       pe: [cancelar, ok],
       aoFechar: desistir,
@@ -419,10 +442,10 @@ function perguntar({ titulo, rotulo, valor = '', dica = '', multilinha = false, 
 /**
  * Devolve `true` ou `false`.
  */
-function confirmarNaTela(texto, { sim = 'Confirmar', nao = 'Cancelar' } = {}) {
+function confirmarNaTela(texto, { sim = 'Confirmar', nao = 'Cancelar', perigo = false } = {}) {
   return new Promise((resolve) => {
     const antes = document.activeElement;
-    const ok = h('button', { class: 'botao chamar' }, icone('check'), sim);
+    const ok = h('button', { class: `botao ${perigo ? 'perigo' : 'chamar'}` }, icone(perigo ? 'lixo' : 'check'), sim);
     const cancelar = h('button', { class: 'botao secundario' }, nao);
     const caixa = h('div', { class: 'confirmar-caixa', role: 'alertdialog', 'aria-modal': 'true' },
       h('p', {}, texto),
@@ -501,7 +524,7 @@ const guardaLocal = {
  * Cada campo é um elemento (input, textarea, select) ou `{ el, ler, aplicar }` para o que não
  * cabe em `.value` — as caixas de formato, por exemplo.
  */
-function ligarRascunho(chave, campos, { volateis = [] } = {}) {
+function ligarRascunho(chave, campos, { volateis = [], mudamPorFora = [] } = {}) {
   const nomes = Object.keys(campos);
   const partes = (n) => (campos[n] && campos[n].el ? campos[n] : { el: campos[n] });
   const ler = () => Object.fromEntries(nomes.map((n) => [n, partes(n).ler ? partes(n).ler() : partes(n).el.value]));
@@ -517,6 +540,8 @@ function ligarRascunho(chave, campos, { volateis = [] } = {}) {
   // rascunho morria à meia-noite, quando o "original" mudava sozinho.
   const semVolateis = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !volateis.includes(k)));
   const igual = (a, b) => JSON.stringify(semVolateis(a)) === JSON.stringify(semVolateis(b));
+  // Campo que outra ação da mesma ficha muda (o custo, ao trocar quem faz) não invalida o que foi escrito nos outros.
+  const semOsDeFora = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !mudamPorFora.includes(k)));
   const original = ler();
 
   const salvo = guardaLocal.ler(chave);
@@ -525,8 +550,9 @@ function ligarRascunho(chave, campos, { volateis = [] } = {}) {
   if (salvo && salvo.em && Date.now() - salvo.em > DIAS) {
     // Rascunho de semana passada não é rascunho: é lembrança de outra conversa.
     guardaLocal.apagar(chave);
-  } else if (salvo && igual(salvo.original, original) && !igual(salvo.dados, original)) {
-    aplicar(salvo.dados);
+  } else if (salvo && salvo.original && igual(semOsDeFora(salvo.original), semOsDeFora(original)) && !igual(salvo.dados, salvo.original)) {
+    // Só o que a pessoa mexeu: o resto pode ter mudado na base desde então.
+    aplicar(Object.fromEntries(Object.entries(salvo.dados).filter(([n, v]) => JSON.stringify(v) !== JSON.stringify(salvo.original[n]))));
     recuperado = true;
   } else if (salvo) {
     guardaLocal.apagar(chave);
@@ -534,15 +560,17 @@ function ligarRascunho(chave, campos, { volateis = [] } = {}) {
 
   let espera = null;
   let encerrado = false;
+  const gravarJa = () => {
+    clearTimeout(espera);
+    if (encerrado) return;
+    const dados = ler();
+    if (igual(dados, original)) guardaLocal.apagar(chave);
+    else guardaLocal.gravar(chave, { em: Date.now(), original, dados });
+  };
   const guardar = () => {
     if (encerrado) return;
     clearTimeout(espera);
-    espera = setTimeout(() => {
-      if (encerrado) return;
-      const dados = ler();
-      if (igual(dados, original)) guardaLocal.apagar(chave);
-      else guardaLocal.gravar(chave, { em: Date.now(), original, dados });
-    }, 300);
+    espera = setTimeout(gravarJa, 300);
   };
   for (const n of nomes) {
     const el = partes(n).el;
@@ -552,6 +580,8 @@ function ligarRascunho(chave, campos, { volateis = [] } = {}) {
 
   return {
     recuperado,
+    /** Grava já: quem vai redesenhar a ficha não pode esperar a pausa da digitação. */
+    agora: gravarJa,
     limpar() {
       encerrado = true;
       clearTimeout(espera);
@@ -571,11 +601,12 @@ const avisoDeRascunho = (r) =>
 /**
  * Uma ficha por cima da outra guarda a de baixo e ganha o Voltar. Não guarda a que esperava uma
  * resposta (`aoFechar`): ela já foi respondida como "fechada". Abrir de novo uma ficha que está na
- * pilha volta até ela, com o conteúdo novo.
+ * pilha volta até ela, com o conteúdo novo. `chave` identifica a ficha cujo título a pessoa edita:
+ * sem ela, a ficha com o título novo empilharia sobre a antiga.
  */
-function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFechar = null, aoVoltar = null }) {
+function abrirGaveta({ rotulo, titulo, subtitulo, miolo, pe, larga = false, aoFechar = null, aoVoltar = null, chave = null }) {
   const g = document.getElementById('gaveta');
-  const ficha = `${rotulo || ''}|${titulo}`;
+  const ficha = chave || `${rotulo || ''}|${titulo}`;
   const anterior = aoFecharGaveta;
   aoFecharGaveta = null;
   const naPilha = fichasPorBaixo.findIndex((x) => x.ficha === ficha);
@@ -612,6 +643,36 @@ new ResizeObserver(([x]) => document.body.style.setProperty('--avisos', `${Math.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !document.getElementById('gaveta').hidden) voltarGaveta();
 });
+
+const fichaAberta = (chave) => {
+  const g = document.getElementById('gaveta');
+  return !g.hidden && g.dataset.ficha === chave;
+};
+
+/**
+ * Chame antes de redesenhar a ficha que está aberta e use o que volta depois: devolve a rolagem, as
+ * partes abertas, o foco (`data-foco`) e o que estava escrito nos campos `data-solto`, que nenhum rascunho guarda.
+ */
+function guardarFicha(chave) {
+  if (!fichaAberta(chave)) return () => {};
+  const g = document.getElementById('gaveta');
+  const dentro = g.contains(document.activeElement);
+  const abertas = new Set([...g.querySelectorAll('details[open]')].map((x) => x.dataset.secao));
+  const rolagem = g.querySelector('.miolo').scrollTop;
+  const foco = dentro ? document.activeElement.dataset.foco : null;
+  const escritos = [...g.querySelectorAll('[data-solto]')].filter((x) => x.value).map((x) => [x.dataset.solto, x.value]);
+  return () => {
+    for (const x of g.querySelectorAll('details')) if (abertas.has(x.dataset.secao)) x.open = true;
+    for (const [nome, valor] of escritos) {
+      const campo = [...g.querySelectorAll('[data-solto]')].find((x) => x.dataset.solto === nome);
+      if (campo) campo.value = valor;
+    }
+    g.querySelector('.miolo').scrollTop = rolagem;
+    if (!dentro) return;
+    const novo = foco ? [...g.querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco) : null;
+    (novo || g.querySelector('.fechar')).focus({ preventScroll: true });
+  };
+}
 
 // ── busca ⌘K ─────────────────────────────────────────────────────────────────
 
@@ -761,7 +822,9 @@ async function montarTela(nome, extra) {
   return tela;
 }
 
-async function irPara(nome, extra, { ficarOnde = false } = {}) {
+async function irPara(nome, extra, { ficarOnde = false, doMenu = false } = {}) {
+  // O menu leva à lista de projetos; o projeto aberto só volta por quem o pediu.
+  if (doMenu) filtroProjetos.aberto = null;
   telaAtual = nome;
   marcarNoMenu(nome);
   const rolagem = ficarOnde ? conteudo.scrollTop : 0;
@@ -780,8 +843,8 @@ async function irPara(nome, extra, { ficarOnde = false } = {}) {
 /** A mesma tela com os dados novos, sem piscar nem voltar para o alto. */
 const recarregar = () => irPara(telaAtual, undefined, { ficarOnde: true });
 
-function cabeca(titulo, subtitulo, acoes) {
-  return h('header', { class: 'cabeca' }, h('div', { class: 'titulo' }, h('h1', {}, titulo), subtitulo && h('p', {}, subtitulo)), acoes && h('div', { class: 'acoes-cabeca' }, acoes));
+function cabeca(titulo, subtitulo, acoes, antes = null) {
+  return h('header', { class: 'cabeca' }, antes, h('div', { class: 'titulo' }, h('h1', {}, titulo), subtitulo && h('p', {}, subtitulo)), acoes && h('div', { class: 'acoes-cabeca' }, acoes));
 }
 
 function faixaSitePendente() {
@@ -820,8 +883,8 @@ function situacaoDaTarefa(t, rotulos) {
   return situacao({ 'com-cliente': 'cliente', pronto: 'pronta', 'a-fazer': 'fila' }[t.etapa] || '', rotulos[t.etapa]);
 }
 
-/** Uma tarefa em linha: concluir, abrir, situação e prazo. */
-function linhaDaTarefa(t, { hoje, rotulos }) {
+/** Uma tarefa em linha: concluir, abrir, situação e prazo. `sub` troca o que vai embaixo do nome. */
+function linhaDaTarefa(t, { hoje, rotulos, sub = null }) {
   const abrir_ = () => abrirDemanda(t.projetoId, t.id);
   const concluir = h('button', { class: 'concluir', title: 'Concluir', 'aria-label': `Concluir ${t.titulo}` }, h('i', {}, icone('check')));
   concluir.addEventListener('click', () => executar(concluir, () => chamar('projetoMover', { id: t.projetoId, demandaId: t.id, etapa: 'pronto' })).then((r) => {
@@ -829,12 +892,13 @@ function linhaDaTarefa(t, { hoje, rotulos }) {
     avisoComAcao(`Concluída: ${t.titulo}`, 'Abrir a tarefa', abrir_, 'abrir');
     recarregar();
   }));
-  return h('li', { class: 'linha tarefa' },
-    concluir,
+  const pronta = t.etapa === 'pronto';
+  return h('li', { class: `linha tarefa ${pronta ? 'feita' : ''}` },
+    pronta ? h('span', { class: 'concluir' }, h('i', {}, icone('check'))) : concluir,
     h('div', {}, nomeLink(t.titulo, abrir_),
-      h('small', {}, [t.cliente, t.projeto, t.designerId ? t.quemFaz : '', t.prioridade !== 'normal' ? `prioridade ${t.prioridade}` : ''].filter(Boolean).join(' · '))),
+      h('small', {}, (sub || [t.cliente, t.projeto, t.designerId ? t.quemFaz : '', t.prioridade !== 'normal' ? `prioridade ${t.prioridade}` : '']).filter(Boolean).join(' · '))),
     situacaoDaTarefa(t, rotulos),
-    h('span', { class: `prazo ${t.atrasada ? 'perigo-texto' : ''}` }, prazoFalado(t.prazo, hoje)),
+    h('span', { class: `prazo ${t.atrasada ? 'perigo-texto' : ''}` }, pronta && t.prazo ? diaEMes(t.prazo) : prazoFalado(t.prazo, hoje)),
     h('button', { class: 'botao pequeno secundario', onclick: abrir_ }, 'Abrir'));
 }
 
@@ -1254,7 +1318,7 @@ async function registrarVenda() {
       pecasPorMes: pecas.value ? Number(pecas.value) : null,
       diaVencimento: dia.value ? Number(dia.value) : 5,
       observacao: observacao.value,
-    }), (r) => `${r.cliente}: ${real(r.valor)} — projeto aberto com ${r.demandas} demandas`)
+    }), (r) => `${r.cliente}: ${real(r.valor)} — projeto aberto com ${r.demandas} tarefas`)
       .then((r) => r && (fecharGaveta(), recarregar())));
 
   abrirGaveta({
@@ -1918,15 +1982,17 @@ async function abrirCliente(id) {
  */
 function irParaOperacao(l) {
   if (l.destino === 'equipe') {
-    filtroProjetos.visao = 'equipe';
-    filtroProjetos.demanda = null;
+    Object.assign(filtroProjetos, { visao: 'equipe', aberto: null });
     return irPara('projetos');
   }
   if (l.destino === 'projetos') {
-    filtroProjetos.visao = l.filtro ? 'demandas' : 'projetos';
-    filtroProjetos.aberto = null;
     const f = l.filtro || {};
-    filtroProjetos.demanda = f.atrasadas ? { atrasadas: true } : f.hoje ? { hoje: true } : f.etapa ? { etapa: f.etapa } : null;
+    Object.assign(filtroProjetos, {
+      aberto: null,
+      busca: '',
+      visao: l.filtro ? 'tarefas' : 'projetos',
+      tarefa: f.atrasadas ? 'atrasadas' : f.hoje ? 'hoje' : f.etapa ? `etapa:${f.etapa}` : 'todas',
+    });
     return irPara('projetos');
   }
   if (l.destino === 'inicio') return irPara('inicio');
@@ -1987,7 +2053,7 @@ async function telaOperacao() {
     ]),
     bloco('Produção', 'projetos', [
       ['Projetos ativos', String(p.projetos.ativos)],
-      ['Demandas abertas', String(p.projetos.demandasAbertas)],
+      ['Tarefas abertas', String(p.projetos.demandasAbertas)],
       ['Para entregar hoje', String(p.projetos.paraHoje), p.projetos.paraHoje > 0],
       ['Atrasadas', String(p.projetos.atrasadas), p.projetos.atrasadas > 0],
       ['Em revisão interna', String(p.projetos.emRevisao)],
@@ -2044,32 +2110,31 @@ async function telaOperacao() {
     ]),
     d.linhasDoPainel.length
       ? grupo('Pede ação agora', h('div', { class: 'pedindo' }, d.linhasDoPainel.map((l) =>
-          h('button', { class: `aviso-painel u${l.urgencia}`, onclick: () => irParaOperacao(l) }, h('b', {}, String(l.valor)), l.rotulo))))
+          h('button', { class: `aviso-painel u${l.urgencia}`, onclick: () => irParaOperacao(l) }, h('b', {}, String(l.valor)), emTarefas(l.rotulo)))))
       : null,
     numerosEmFila([
       ['Na mesa', semCentavos(dinheiroDuplo(p.vendas.naMesa))],
       ['A receber de projetos', semCentavos(real(p.dinheiro.aReceberDeProjetos))],
       ['Por mês', semCentavos(real(p.dinheiro.recorrenteAtivo))],
-      ['Demandas abertas', String(p.projetos.demandasAbertas)],
+      ['Tarefas abertas', String(p.projetos.demandasAbertas)],
     ]),
     meu || combinados ? h('div', { class: 'grade duas' }, combinados, meu) : null,
     abreEFecha('Todos os números', blocos));
 }
 
-// ── PROJETOS E DEMANDAS ──────────────────────────────────────────────────────
+// ── PROJETOS E TAREFAS (o núcleo chama a tarefa de demanda) ──────────────────
 
-const filtroProjetos = { status: 'aberto', aberto: null, visao: 'projetos', demanda: null, designerId: undefined, busca: '' };
+const filtroProjetos = { aberto: null, visao: 'projetos', vista: 'lista', filtro: 'abertos', ordem: 'prazo', tarefa: 'todas', busca: '', aba: 'tarefas', tarefasEm: 'lista' };
 
+/** A página do projeto; com um briefing, já na aba dele e com ele à vista. */
 async function abrirProjeto(id, briefingId = null) {
-  filtroProjetos.aberto = id;
-  filtroProjetos.visao = 'projetos';
+  fecharGaveta();
+  Object.assign(filtroProjetos, { aberto: id, visao: 'projetos', aba: briefingId ? 'briefing' : 'tarefas' });
   await irPara('projetos');
   const cartao = briefingId ? document.getElementById(`briefing-${briefingId}`) : null;
   if (!cartao) return;
-  cartao.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  cartao.scrollIntoView({ block: 'center' });
 }
-const CLASSE_PRIORIDADE = { normal: '', alta: 'alerta', urgente: 'perigo' };
-const ESTADOS_VERSAO = { rascunho: 'rascunho', aguardando: 'com o cliente', aprovado: 'aprovada', alteracao: 'pediu mudança' };
 // Os formatos de peça (social media) e o dono padrão de toda demanda — os mesmos nomes do
 // núcleo, escritos aqui porque a janela não alcança o núcleo, só a ponte.
 const FORMATOS = { estatico: 'Estático', carrossel: 'Carrossel', 'capa-reels': 'Capa de Reels', storys: 'Storys' };
@@ -2079,104 +2144,264 @@ const dataISO = (texto) => {
   const m = String(texto || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
 };
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+/** Em que pé o projeto está, contado das tarefas dele: não é um campo, então nunca fica para trás. */
+const FASES = ['Na fila', 'Em produção', 'Com o cliente', 'Para entregar'];
+function faseDoProjeto(p) {
+  const tem = (...etapas) => p.demandas.some((t) => etapas.includes(t.etapa));
+  const { total, prontas } = p.andamento;
+  if (total && prontas === total) return 3;
+  if (tem('fazendo', 'revisao', 'ajustes')) return 1;
+  if (tem('com-cliente')) return 2;
+  return prontas ? 1 : 0;
+}
+const reguaDaFase = (fase, comNome = true) =>
+  h('span', { class: `regua f${fase}` }, h('span', { 'aria-hidden': 'true' }, FASES.map((_, i) => h('i', { class: i <= fase ? 'cheia' : '' }))), comNome ? FASES[fase] : null);
+function situacaoDoProjeto(p) {
+  if (p.status === 'concluido') return situacao('pronta', 'Entregue');
+  if (p.status === 'pausado') return situacao('fila', 'Pausado');
+  return reguaDaFase(faseDoProjeto(p));
+}
+const atrasoDoProjeto = (p) => (p.status === 'aberto' && p.andamento.atrasadas ? h('small', { class: 'perigo-texto' }, plural(p.andamento.atrasadas, 'tarefa atrasada', 'tarefas atrasadas')) : null);
+
+/** As tarefas de um projeto no formato das listas, que juntam tarefas de vários. */
+const tarefasDe = (p, hoje) => p.demandas.map((t) => ({ ...t, projetoId: p.id, projeto: p.nome, cliente: p.cliente, atrasada: Boolean(t.prazo && t.prazo < hoje && t.etapa !== 'pronto') }));
+const porPrazo = (a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999');
+const quemFazADe = (t) => (t.designerId || t.responsavel ? t.quemFaz : responsavelPadrao());
+const prioridadeFalada = (t) => (t.prioridade && t.prioridade !== 'normal' ? `prioridade ${t.prioridade}` : '');
+const custoFalado = (t) => (t.custo ? semCentavos(real(t.custo)) : '');
+
+/** A última arte guardada no projeto. */
+function arteDoProjeto(p) {
+  const artes = p.demandas.flatMap((t) => (t.versoes || []).map((v) => ({ em: String(v.em || v.criadaEm || ''), arte: (v.imagens && v.imagens[0]) || v.imagem }))).filter((x) => x.arte);
+  return artes.length ? artes.sort((a, b) => b.em.localeCompare(a.em))[0].arte : null;
+}
+const miniDoProjeto = (p) => {
+  const arte = arteDoProjeto(p);
+  return arte ? h('img', { class: 'mini', src: `${enderecoLocal}/${arte}`, alt: '', loading: 'lazy' }) : h('span', { class: 'mini vazia', 'aria-hidden': 'true' });
+};
+
+const FILTROS_DE_PROJETO = [
+  ['abertos', 'Abertos', (p) => p.status === 'aberto'],
+  ['atrasados', 'Atrasados', (p) => p.status === 'aberto' && (p.andamento.atrasado || p.andamento.atrasadas > 0), 'atrasada'],
+  ['cliente', 'Com o cliente', (p) => p.status === 'aberto' && p.andamento.comCliente > 0, 'cliente'],
+  ['pausados', 'Pausados', (p) => p.status === 'pausado', 'fila'],
+  ['concluidos', 'Concluídos', (p) => p.status === 'concluido', 'pronta'],
+  ['todos', 'Todos', () => true],
+];
+
+const FILTROS_DE_TAREFA = [
+  ['todas', 'Abertas', () => true],
+  ['atrasadas', 'Atrasadas', (t) => t.atrasada, 'atrasada'],
+  ['hoje', 'Para hoje', (t, hoje) => t.prazo === hoje],
+  ['comigo', 'Comigo', (t) => !t.designerId],
+  ['designers', 'Com designers', (t) => Boolean(t.designerId)],
+  ['etapa:revisao', 'Em revisão', (t) => t.etapa === 'revisao'],
+  ['etapa:com-cliente', 'Com o cliente', (t) => t.etapa === 'com-cliente', 'cliente'],
+  ['sem-prazo', 'Sem prazo', (t) => !t.prazo],
+];
+
+/** O filtro escolhido e a lista dele: o número do botão é sempre o tamanho do que ele abre. */
+function filtrosDeTarefa(d) {
+  const abertas = d.todasDemandas.filter((t) => t.etapa !== 'pronto');
+  const prontas = d.todasDemandas.filter((t) => t.etapa === 'pronto');
+  const filtros = FILTROS_DE_TAREFA.map(([valor, rotulo, serve, cor]) => ({ valor, rotulo, cor, lista: abertas.filter((t) => serve(t, d.hoje)) }));
+  filtros.push({ valor: 'prontas', rotulo: 'Prontas', cor: 'pronta', lista: prontas });
+  const atual = filtroProjetos.tarefa;
+  if (!filtros.some((f) => f.valor === atual)) {
+    const [tipo, id] = atual.split(':');
+    const pessoa = tipo === 'designer' ? d.equipe.find((x) => x.id === id) : null;
+    if (pessoa) filtros.push({ valor: atual, rotulo: `Com ${pessoa.nome}`, lista: abertas.filter((t) => t.designerId === id) });
+    else if (tipo === 'etapa' && d.rotulos[id]) filtros.push({ valor: atual, rotulo: d.rotulos[id], lista: abertas.filter((t) => t.etapa === id) });
+    else filtroProjetos.tarefa = 'todas';
+  }
+  return filtros.filter((f) => f.lista.length || f.valor === 'todas' || f.valor === filtroProjetos.tarefa);
+}
 
 async function telaProjetos() {
-  const d = await chamar('projetos', { status: filtroProjetos.status });
-  if (filtroProjetos.aberto) {
-    let projeto = d.lista.find((p) => p.id === filtroProjetos.aberto);
-    if (!projeto) {
-      const todos = await chamar('projetos', { status: null });
-      projeto = todos.lista.find((p) => p.id === filtroProjetos.aberto);
-      if (projeto) return quadroDoProjeto(projeto, todos);
-    }
-    if (projeto) return quadroDoProjeto(projeto, d);
-    filtroProjetos.aberto = null;
-  }
+  const d = await chamar('projetos', { status: null });
+  const aberto = filtroProjetos.aberto ? d.lista.find((p) => p.id === filtroProjetos.aberto) : null;
+  if (aberto) return paginaDoProjeto(aberto, d);
+  filtroProjetos.aberto = null;
 
-  const filtro = (rotulo, valor) => {
-    const b = h('button', { class: `botao pequeno ${filtroProjetos.status === valor ? '' : 'secundario'}` }, rotulo);
-    b.addEventListener('click', () => { filtroProjetos.status = valor; recarregar(); });
+  const f = filtroProjetos;
+  const tela = h('div', { class: 'tela' });
+  const miolo = h('div', {});
+  const casa = (...partes) => {
+    const onde = semAcento(partes.join(' '));
+    return semAcento(f.busca).trim().split(/\s+/).every((x) => onde.includes(x));
+  };
+  // Só o miolo muda enquanto se digita: redesenhar o campo tirava o cursor dele a cada letra.
+  const pintar = () => miolo.replaceChildren(...[].concat(f.visao === 'equipe' ? tabelaDaEquipe(d) : f.visao === 'tarefas' ? listaDeTarefas(d, casa, limpar) : listaDeProjetos(d, casa, limpar, mudar)).filter(Boolean));
+  const busca = h('input', { type: 'search', placeholder: 'Buscar', value: f.busca, 'aria-label': f.visao === 'tarefas' ? 'Buscar tarefa, projeto ou cliente' : 'Buscar projeto ou cliente', dados: { foco: 'busca' } });
+  busca.addEventListener('input', () => { f.busca = busca.value; pintar(); });
+  const limpar = () => { f.busca = ''; busca.value = ''; pintar(); busca.focus(); };
+
+  const desenhar = () => {
+    const abertas = d.todasDemandas.filter((t) => t.etapa !== 'pronto').length;
+    const comQuadro = f.visao === 'projetos' && ['abertos', 'atrasados', 'cliente'].includes(f.filtro);
+    const acao = f.visao === 'equipe'
+      ? h('button', { class: 'botao chamar', onclick: () => novoDesigner() }, icone('mais'), 'Novo designer')
+      : h('button', { class: 'botao chamar', onclick: () => novoProjeto(d) }, icone('mais'), 'Novo projeto');
+    tela.replaceChildren(
+      cabeca('Projetos', null, [
+        f.visao === 'equipe' ? null : busca,
+        comQuadro ? seletor('Ver projetos em', [['lista', 'Lista'], ['quadro', 'Quadro']], f.vista, (vista) => mudar({ vista })) : null,
+        f.visao === 'projetos' ? botaoCriarInstagram(d) : null,
+        acao,
+      ].filter(Boolean)),
+      h('div', { class: 'barra-da-tela' },
+        seletor('Ver', [['projetos', 'Projetos'], ['tarefas', 'Tarefas', abertas], ['equipe', 'Equipe']], f.visao, (visao) => mudar({ visao })),
+        f.visao === 'projetos' ? filtrosComConta(FILTROS_DE_PROJETO.map(([valor, rotulo, serve, cor]) => [valor, rotulo, d.lista.filter(serve).length, cor]), f.filtro, (filtro) => mudar({ filtro })) : null,
+        f.visao === 'tarefas' ? filtrosComConta(filtrosDeTarefa(d).map((x) => [x.valor, x.rotulo, x.lista.length, x.cor]), f.tarefa, (tarefa) => mudar({ tarefa })) : null),
+      miolo);
+    pintar();
+  };
+  const mudar = (campos) => mantendoFoco(tela, () => { Object.assign(f, campos); desenhar(); });
+  desenhar();
+  return tela;
+}
+
+const nadaComEsseNome = (o_que, limpar) => nada('pensativo', `${o_que} com esse nome.`, 'Tente outro nome ou limpe a busca.', h('button', { class: 'botao secundario', onclick: limpar }, 'Limpar a busca'));
+
+/** As vendas que ainda não viraram projeto, cada uma com o seu botão. */
+function faixaSemProjeto(d) {
+  const lista = d.propostasSemProjeto;
+  if (!lista.length) return null;
+  const botao = (p, rotulo) => {
+    const b = h('button', { class: 'botao pequeno secundario' }, rotulo);
+    b.addEventListener('click', () => executar(b, () => chamar('projetoDaProposta', { numero: p.numero }), 'Projeto aberto').then((r) => r && recarregar()));
     return b;
   };
+  if (lista.length === 1) {
+    return h('div', { class: 'faixa-aviso' }, h('span', {}, h('strong', {}, lista[0].cliente), ` fechou a proposta ${lista[0].numero} e ainda não tem projeto.`), botao(lista[0], 'Abrir o projeto'));
+  }
+  return h('div', { class: 'faixa-aviso' }, h('span', {}, h('strong', {}, `${lista.length} propostas fechadas`), ' ainda sem projeto. Abrir o de:'),
+    h('div', { class: 'botoes' }, lista.map((p) => botao(p, p.cliente))));
+}
 
-  /**
-   * "Minha operação" — o quadro de números do item 7, todos clicáveis.
-   *
-   * O plano é explícito: "ao clicar em 3 demandas atrasadas, abrir exatamente essas 3". Então
-   * cada número troca a visão para a lista já filtrada, em vez de só informar.
-   */
-  const op = d.operacao;
-  const numero = (rotulo, valor, filtroDemandas, classe = 'grafite') => {
-    const el = h('div', { class: `selo ${classe}`, style: { cursor: 'pointer' } }, h('small', {}, rotulo), h('strong', {}, String(valor)), h('span', {}, 'clique para ver'));
-    el.addEventListener('click', () => {
-      if (!valor) return;
-      filtroProjetos.visao = 'demandas';
-      filtroProjetos.demanda = filtroDemandas;
-      recarregar();
-    });
-    return el;
-  };
+function listaDeProjetos(d, casa, limpar, mudar) {
+  const f = filtroProjetos;
+  const doFiltro = d.lista.filter((FILTROS_DE_PROJETO.find(([valor]) => valor === f.filtro) || FILTROS_DE_PROJETO[0])[2]);
+  const vistos = doFiltro.filter((p) => casa(p.nome, p.cliente));
+  const ordens = { prazo: porPrazo, nome: (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'), fase: (a, b) => faseDoProjeto(b) - faseDoProjeto(a) || porPrazo(a, b) };
+  vistos.sort(ordens[f.ordem]);
+  const faixa = faixaSemProjeto(d);
 
-  const operacao = h('div', { class: 'grade quatro', style: { 'margin-bottom': '16px' } },
-    numero('Demandas abertas', op.demandasAbertas, {}, 'grafite'),
-    numero('Comigo', op.comigo, { designerId: null }, ''),
-    numero('Com designers', op.comDesigners, { comDesigner: true }, ''),
-    numero('Atrasadas', op.atrasadas, { atrasadas: true }, op.atrasadas ? 'perigo' : 'grafite'));
+  if (!vistos.length) {
+    const novo = h('button', { class: 'botao', onclick: () => novoProjeto(d) }, icone('mais'), 'Novo projeto');
+    return [faixa, !d.lista.length
+      ? nada('parado', 'Nenhum projeto ainda.', 'O projeto nasce sozinho quando você confirma o fechamento de uma proposta.', novo)
+      : f.busca.trim() && doFiltro.length ? nadaComEsseNome('Nenhum projeto', limpar)
+        : nada(f.filtro === 'atrasados' ? 'feliz' : 'parado', { atrasados: 'Nenhum projeto atrasado.', cliente: 'Nada esperando o cliente.', pausados: 'Nenhum projeto pausado.', concluidos: 'Nenhum projeto entregue ainda.' }[f.filtro] || 'Nenhum projeto aberto.', f.filtro === 'concluidos' ? 'Os projetos finalizados ficam guardados aqui.' : 'Veja os outros filtros aqui em cima.')];
+  }
 
-  const abas = h('div', { class: 'abas', style: { margin: '0 0 16px' } },
-    ...[['projetos', 'Projetos'], ['demandas', 'Demandas'], ['equipe', 'Equipe']].map(([id, rotulo]) =>
-      h('button', { class: filtroProjetos.visao === id ? 'ativo' : '', onclick: () => { filtroProjetos.visao = id; filtroProjetos.demanda = id === 'demandas' ? filtroProjetos.demanda : null; recarregar(); } }, rotulo)));
+  // Poucas artes no meio de muitas molduras vazias só atrapalham a leitura.
+  const comArte = vistos.filter(arteDoProjeto).length * 2 >= vistos.length;
+  if (f.vista === 'quadro' && ['abertos', 'atrasados', 'cliente'].includes(f.filtro)) {
+    return [faixa, h('div', { class: 'quadro-novo de-4' }, FASES.map((nome, fase) => {
+      const deles = vistos.filter((p) => faseDoProjeto(p) === fase);
+      return h('section', {}, h('h2', {}, reguaDaFase(fase, false), nome, h('span', { class: 'conta' }, String(deles.length))),
+        deles.map((p) => h('button', { class: 'cartao-do-quadro', onclick: () => resumoDoProjeto(p.id) },
+          h('span', { class: 'com-mini' }, comArte ? miniDoProjeto(p) : null, h('span', {}, h('strong', {}, p.nome), h('small', {}, p.cliente))),
+          h('span', { class: 'rodape' },
+            p.andamento.atrasadas ? h('span', { class: 'perigo-texto' }, plural(p.andamento.atrasadas, 'atrasada', 'atrasadas')) : h('span', {}, `${p.andamento.prontas} de ${p.andamento.total}`),
+            h('span', { class: p.andamento.atrasado ? 'perigo-texto' : '' }, prazoFalado(p.prazo, d.hoje))))),
+        deles.length ? null : h('p', { class: 'sub' }, 'Nenhum'));
+    }))];
+  }
 
-  if (filtroProjetos.visao === 'demandas') return listaDeDemandas(d, abas, operacao);
-  if (filtroProjetos.visao === 'equipe') return telaEquipe(d, abas, operacao);
-
-  const cartao = (p, i) => {
+  const coluna = (ordem, rotulo, seta, classe = '') => h('th', { class: classe, 'aria-sort': f.ordem === ordem ? (seta === '↓' ? 'descending' : 'ascending') : null },
+    h('button', { dados: { foco: `ordem-${ordem}` }, onclick: () => mudar({ ordem }) }, rotulo, f.ordem === ordem ? h('i', { 'aria-hidden': 'true' }, seta) : null));
+  const comProxima = vistos.some((p) => p.status !== 'concluido');
+  const linha = (p) => {
     const a = p.andamento;
-    return h('div', { class: 'cartao-contrato', style: { '--i': i }, onclick: () => { filtroProjetos.aberto = p.id; recarregar(); } },
-      h('div', { class: 'topo' },
-        h('div', {}, h('strong', {}, p.nome), h('span', {}, p.cliente)),
-        h('div', { style: { 'text-align': 'right' } }, h('strong', {}, `${a.prontas}/${a.total}`), h('span', {}, 'prontas'))),
-      h('div', { style: { 'margin-top': '10px' } }, h('div', { class: 'barra' }, h('i', { style: { width: `${a.porcento}%` } }))),
-      h('div', { class: 'linha-ciclo' },
-        p.prazo ? h('span', { class: `etiqueta ${a.atrasado ? 'perigo' : ''}` }, `prazo ${dataCurta(p.prazo).slice(0, 5)}`) : null,
-        a.comCliente ? h('span', { class: 'etiqueta azul' }, `${a.comCliente} com o cliente`) : null,
-        a.fazendo ? h('span', { class: 'etiqueta' }, `${a.fazendo} em produção`) : null,
-        a.atrasadas ? h('span', { class: 'etiqueta perigo' }, `${a.atrasadas} atrasada${a.atrasadas === 1 ? '' : 's'}`) : null,
-        p.status !== 'aberto' ? h('span', { class: 'etiqueta' }, d.status[p.status]) : null));
+    const proxima = p.status === 'concluido' ? null : tarefasDe(p, d.hoje).filter((t) => t.etapa !== 'pronto').sort(porPrazo)[0];
+    // O clique do nome sobe para a linha: a linha inteira é o alvo do mouse, e o nome, o do teclado.
+    return h('tr', { onclick: () => resumoDoProjeto(p.id) },
+      h('td', {}, h('div', { class: 'com-mini' }, comArte ? miniDoProjeto(p) : null, h('div', {}, nomeLink(p.nome, null), h('small', {}, p.cliente)))),
+      h('td', {}, situacaoDoProjeto(p), atrasoDoProjeto(p)),
+      !comProxima ? null : h('td', {}, proxima ? [proxima.titulo, h('small', {}, proxima.prazo ? `${proxima.atrasada ? 'venceu ' : ''}${prazoFalado(proxima.prazo, d.hoje)}` : 'sem prazo')]
+        : h('small', {}, p.status === 'concluido' ? '' : a.total ? 'Tudo pronto' : 'Nenhuma tarefa ainda')),
+      h('td', { class: 'n' }, a.total ? `${a.prontas} de ${a.total}` : ''),
+      h('td', { class: `n ${a.atrasado ? 'perigo-texto' : ''}` }, p.prazo ? diaEMes(p.prazo) : 'sem prazo'));
   };
+  return [faixa, h('table', { class: 'tabela-nova clicavel projetos' },
+    h('thead', {}, h('tr', {}, coluna('nome', 'Projeto', '↑'), coluna('fase', 'Situação', '↓'), comProxima ? h('th', {}, 'Próxima tarefa') : null, h('th', { class: 'n' }, 'Prontas'), coluna('prazo', 'Entrega', '↑', 'n'))),
+    h('tbody', {}, vistos.map(linha)))];
+}
 
-  const novo = h('button', { class: 'botao chamar' }, icone('mais'), 'Novo projeto');
-  novo.addEventListener('click', () => novoProjeto(d));
+/** As tarefas de todos os projetos abertos, por prazo. */
+function listaDeTarefas(d, casa, limpar) {
+  const { lista } = filtrosDeTarefa(d).find((x) => x.valor === filtroProjetos.tarefa);
+  const vistas = lista.filter((t) => casa(t.titulo, t.cliente, t.projeto, t.quemFaz));
+  if (vistas.length) {
+    return h('ul', { class: 'linhas' }, vistas.map((t) => linhaDaTarefa(t, {
+      hoje: d.hoje,
+      rotulos: d.rotulos,
+      sub: [t.cliente, t.projeto, t.designerId || t.responsavel ? t.quemFaz : '', prioridadeFalada(t), custoFalado(t)],
+    })));
+  }
+  if (lista.length) return nadaComEsseNome('Nenhuma tarefa', limpar);
+  return filtroProjetos.tarefa === 'todas'
+    ? nada('feliz', 'Nenhuma tarefa aberta.', 'As tarefas ficam dentro dos projetos. Abra um projeto para criar a próxima.')
+    : nada('feliz', 'Nenhuma tarefa aqui.', 'Nada com esse filtro agora.');
+}
 
-  const buscaDeProjetos = (() => {
-    const campo = h('input', { type: 'search', value: filtroProjetos.busca || '', placeholder: 'Buscar por projeto ou cliente…' });
-    campo.addEventListener('input', () => { filtroProjetos.busca = campo.value; recarregar(); });
-    return h('div', { class: 'barra-filtros' }, h('label', { class: 'campo busca-filtro' }, '', campo));
-  })();
-  const termo = String(filtroProjetos.busca || '').trim().toLowerCase();
-  const visiveis = termo ? d.lista.filter((p) => `${p.nome} ${p.cliente || ''}`.toLowerCase().includes(termo)) : d.lista;
+/** Olhar o projeto sem sair da lista: em que pé está, e a etapa de cada tarefa à mão. */
+async function resumoDoProjeto(id, { seAberta = false } = {}) {
+  const chave = `projeto|${id}`;
+  const d = await chamar('projetos', { status: null });
+  if (seAberta && !fichaAberta(chave)) return;
+  const p = d.lista.find((x) => x.id === id);
+  if (!p) return;
+  const devolver = guardarFicha(chave);
+  const a = p.andamento;
+  const tarefas = tarefasDe(p, d.hoje).sort((x, y) => Number(x.etapa === 'pronto') - Number(y.etapa === 'pronto') || porPrazo(x, y));
+  const atualizar = () => { if (fichaAberta(chave)) void resumoDoProjeto(id, { seAberta: true }); return recarregar(); };
+  const linha = (t) => {
+    const etapa = seletorDeEtapa(d, t, atualizar);
+    etapa.setAttribute('aria-label', `Etapa de ${t.titulo}`);
+    etapa.dataset.foco = `etapa-${t.id}`;
+    return h('li', { class: 'linha' },
+      h('div', { class: 'estica' }, nomeLink(t.titulo, () => abrirDemanda(p.id, t.id)),
+        h('small', { class: t.atrasada ? 'perigo-texto' : '' }, t.etapa === 'pronto' ? 'pronta' : `${t.atrasada ? 'venceu ' : ''}${prazoFalado(t.prazo, d.hoje)}`)), etapa);
+  };
+  const aEntregar = p.status !== 'concluido' && a.total > 0 && a.prontas === a.total;
+  abrirGaveta({
+    chave,
+    rotulo: p.cliente,
+    titulo: p.nome,
+    miolo: [
+      h('p', { class: 'situacao-da-ficha' }, situacaoDoProjeto(p)),
+      numerosEmFila([['Entrega', p.prazo ? diaEMes(p.prazo) : 'sem prazo'], ['Prontas', `${a.prontas} de ${a.total}`], ['Atrasadas', String(p.status === 'concluido' ? 0 : a.atrasadas)]]),
+      tarefas.length ? h('ul', { class: 'linhas' }, tarefas.map(linha)) : h('p', { class: 'dica' }, 'Nenhuma tarefa ainda. Abra o projeto para criar.'),
+    ],
+    pe: [
+      p.drive && p.drive.url ? h('button', { class: 'botao secundario', onclick: () => chamar('abrirLink', { url: p.drive.url }) }, 'Abrir a pasta') : null,
+      p.status === 'concluido' ? botaoReabrir(p) : aEntregar ? h('button', { class: 'botao secundario', onclick: () => finalizarProjeto(p) }, 'Finalizar projeto') : null,
+      h('button', { class: 'botao', onclick: () => abrirProjeto(p.id) }, 'Abrir o projeto'),
+    ],
+    aoVoltar: () => void resumoDoProjeto(id, { seAberta: true }),
+  });
+  devolver();
+}
 
-  return h('div', { class: 'tela' },
-    cabeca('Projetos', `${d.quantos.aberto} ${d.quantos.aberto === 1 ? 'aberto' : 'abertos'} · ${d.quantos.concluido} ${d.quantos.concluido === 1 ? 'concluído' : 'concluídos'}`, [botaoCriarInstagram(d), novo].filter(Boolean)),
-    operacao,
-    abas,
-    h('div', { class: 'filtros' }, filtro('Abertos', 'aberto'), filtro('Pausados', 'pausado'), filtro('Concluídos', 'concluido'), filtro('Todos', null)),
-    d.lista.length > 3 ? buscaDeProjetos : null,
-    d.propostasSemProjeto.length
-      ? h('section', { class: 'cartao', style: { '--i': 0, 'margin-bottom': '16px' } },
-          h('h2', {}, 'Propostas fechadas sem projeto'),
-          h('p', { class: 'dica' }, 'Abra o projeto para listar o que precisa ser feito.'),
-          h('div', { class: 'botoes' }, d.propostasSemProjeto.map((p) => {
-            const b = h('button', { class: 'botao secundario pequeno' }, `${p.numero} · ${p.cliente}`);
-            b.addEventListener('click', () => executar(b, () => chamar('projetoDaProposta', { numero: p.numero }), 'Projeto aberto').then((r) => r && recarregar()));
-            return b;
-          })))
-      : null,
-    visiveis.length
-      ? h('div', { class: 'grade tres' }, visiveis.map(cartao))
-      : d.lista.length
-        ? h('div', { class: 'vazio' }, h('strong', {}, 'Nenhum resultado por aqui'), 'Tente outro nome ou limpe a busca.')
-        : h('div', { class: 'vazio' }, h('strong', {}, 'Nenhum projeto aqui'), 'Os projetos nascem sozinhos quando você confirma o fechamento de uma proposta.'));
+/** A etapa num campo só, que muda na hora. */
+function seletorDeEtapa(d, t, depois) {
+  const campo = h('select', {}, d.etapas.map((e) => h('option', { value: e, selected: e === t.etapa }, d.rotulos[e])));
+  campo.addEventListener('change', () => executar(null, () => chamar('projetoMover', { id: t.projetoId, demandaId: t.id, etapa: campo.value }), `${t.titulo}: ${d.rotulos[campo.value]}`).then((r) => {
+    if (!r) campo.value = t.etapa;
+    else return depois();
+  }));
+  return campo;
+}
+
+function botaoReabrir(p) {
+  const b = h('button', { class: 'botao secundario' }, icone('refazer'), 'Reabrir projeto');
+  b.addEventListener('click', () => executar(b, () => chamar('projetoEditar', { id: p.id, campos: { status: 'aberto' } }), 'Projeto reaberto').then((r) => r && (fecharGaveta(), recarregar())));
+  return b;
 }
 
 /**
@@ -2224,28 +2449,21 @@ function configurarProjeto(p, d) {
     }), 'Projeto salvo').then((r) => r && (fecharGaveta(), recarregar())));
 
   abrirGaveta({
-    rotulo: 'Projeto',
-    titulo: `Configurar: ${p.nome}`,
-    subtitulo: 'O que foi decidido na criação e a vida mudou depois',
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'O projeto'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nome', nome), h('label', { class: 'campo' }, 'Tipo', tipo)),
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Prazo', prazo), h('label', { class: 'campo' }, 'Situação', status)),
-          h('label', { class: 'campo' }, 'Observação', observacao),
-          h('p', { class: 'dica' }, 'Trocar o tipo não refaz as demandas — o roteiro só vale no nascimento do projeto.'))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'De quem é'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Cliente', cliente), h('label', { class: 'campo' }, 'Marca', marca)),
-          h('label', { class: 'escolha', style: { 'margin-top': '10px' } }, pessoal,
-            h('div', { class: 'texto' }, h('strong', {}, 'É um projeto meu'), h('small', {}, 'Entra na cobrança mais dura, a que ninguém faz por você.'))),
-          h('p', { class: 'dica' }, 'Mudou de cliente? A marca antiga sai junto — ela era do dono anterior.'))),
-    ],
+    rotulo: p.nome,
+    titulo: 'Configurar o projeto',
+    miolo: h('div', { class: 'formulario' },
+      h('label', { class: 'campo' }, 'Nome', nome),
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Tipo', tipo), h('label', { class: 'campo' }, 'Situação', status), h('label', { class: 'campo' }, 'Prazo', prazo)),
+      h('p', { class: 'dica' }, 'Trocar o tipo não refaz as tarefas que já existem.'),
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Cliente', cliente), h('label', { class: 'campo' }, 'Marca', marca)),
+      h('p', { class: 'dica' }, 'Trocar de cliente tira a marca antiga, que era do outro.'),
+      h('label', { class: 'campo' }, 'Observação', observacao),
+      h('label', { class: 'escolha' }, pessoal, h('div', { class: 'texto' }, h('strong', {}, 'É um projeto meu'), h('span', {}, 'O app cobra mais, porque ninguém mais vai cobrar.')))),
     pe: [salvar],
   });
 }
 
-/** O quadro de um projeto: as demandas por etapa, arrastáveis. */
+/** O que inspira o projeto: links com print e imagens, cada um com o que aproveitar. */
 function referenciasDoProjeto(p) {
   const refs = p.referencias || [];
   const REDE = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.me|tiktok\.com|pin\.it|pinterest\.[a-z.]+)$/;
@@ -2256,24 +2474,24 @@ function referenciasDoProjeto(p) {
     const nome = arquivo ? String(arquivo).split(/[\\/]/).pop() : null;
     return nome
       ? h('img', { src: `${enderecoLocal}/_referencia/${encodeURIComponent(nome)}`, alt: r.aproveitar || 'referência', loading: 'lazy' })
-      : h('div', { class: 'sem-print' }, r.tipo === 'link' && rede(r.url) ? 'sem print — a rede pede login' : 'sem print');
+      : h('div', { class: 'sem-print' }, r.tipo === 'link' && rede(r.url) ? 'Sem foto: a rede pede login' : 'Sem foto');
   };
 
   const cartao = (r, i) => {
-    const aproveitar = h('input', { type: 'text', value: r.aproveitar || '', placeholder: 'o que aproveitar (a paleta, o topo com vídeo…)' });
+    const aproveitar = h('input', { type: 'text', value: r.aproveitar || '', placeholder: 'O que aproveitar', 'aria-label': 'O que aproveitar' });
     // Salva ao sair do campo, como o resto da ficha — só se mudou.
     aproveitar.addEventListener('change', () =>
       executar(null, () => chamar('projetoReferenciaEditar', { id: p.id, refId: r.id, aproveitar: aproveitar.value }), 'Referência salva'));
 
-    const abrirRef = h('button', { class: 'botao pequeno secundario', title: r.tipo === 'imagem' ? 'Abre a imagem' : 'Abre no navegador' }, icone('abrir'), r.tipo === 'imagem' ? 'Abrir' : 'Abrir link');
+    const abrirRef = h('button', { class: 'botao pequeno secundario', title: r.tipo === 'imagem' ? 'Abre a imagem' : 'Abre no navegador' }, r.tipo === 'imagem' ? 'Abrir' : 'Abrir link');
     abrirRef.addEventListener('click', () => executar(abrirRef, () => chamar('projetoReferenciaAbrir', { id: p.id, refId: r.id }), null));
 
-    const print = r.tipo === 'link' && !rede(r.url) ? h('button', { class: 'botao pequeno secundario', title: 'Tira o print da primeira tela de novo' }, icone('refazer'), r.print ? 'Refazer print' : 'Tirar print') : null;
-    if (print) print.addEventListener('click', () => executar(print, () => chamar('projetoReferenciaPrint', { id: p.id, refId: r.id }), 'Print novo').then((x) => x && recarregar()));
+    const print = r.tipo === 'link' && !rede(r.url) ? h('button', { class: 'botao pequeno secundario', title: 'Fotografa a primeira tela do site' }, r.print ? 'Refazer a foto' : 'Tirar a foto') : null;
+    if (print) print.addEventListener('click', () => executar(print, () => chamar('projetoReferenciaPrint', { id: p.id, refId: r.id }), 'Foto nova').then((x) => x && recarregar()));
 
-    const tirar = h('button', { class: 'botao pequeno perigo', title: 'Tirar das referências' }, icone('lixo'));
+    const tirar = h('button', { class: 'icone apagar', title: 'Tirar das referências', 'aria-label': 'Tirar das referências' }, icone('lixo'));
     tirar.addEventListener('click', async () => {
-      if (!await confirmarNaTela(`Tirar esta referência?${r.origem === 'briefing' ? ' Ela veio do briefing e não volta mais de lá.' : ''}`)) return;
+      if (!await confirmarNaTela(`Tirar esta referência?${r.origem === 'briefing' ? ' Ela veio do briefing e não volta mais de lá.' : ''}`, { sim: 'Tirar', perigo: true })) return;
       executar(tirar, () => chamar('projetoReferenciaRemover', { id: p.id, refId: r.id }), 'Referência tirada').then((x) => x && recarregar());
     });
 
@@ -2287,383 +2505,540 @@ function referenciasDoProjeto(p) {
         h('div', { class: 'botoes' }, abrirRef, print, tirar)));
   };
 
-  const link = h('button', { class: 'botao pequeno' }, icone('link'), 'Adicionar link');
-  link.addEventListener('click', () =>
-    perguntar({ titulo: 'Referência por link', rotulo: 'O link (site, post ou perfil)', dica: 'https://…', confirmar: 'Adicionar' }).then((url) => {
-      if (!url) return;
-      perguntar({ titulo: 'O que aproveitar', rotulo: 'O que olhar nessa referência?', dica: 'a paleta, o topo com vídeo…', permitirVazio: true, confirmar: 'Salvar' }).then((aproveitar) => {
-        if (aproveitar === null) return;
-        executar(link, () => chamar('projetoReferenciaLink', { id: p.id, url, aproveitar }), (r) => (r.print ? 'Referência guardada, com print' : `Referência guardada — ${r.motivo}`)).then((r) => r && recarregar());
-      });
-    }));
+  const link = h('button', { class: 'botao pequeno secundario', onclick: () => novaReferencia(p) }, 'Adicionar link');
 
-  const imagem = h('button', { class: 'botao pequeno secundario' }, icone('mais'), 'Adicionar imagem');
+  const imagem = h('button', { class: 'botao pequeno secundario' }, 'Adicionar imagem');
   imagem.addEventListener('click', () =>
     perguntar({ titulo: 'Referência por imagem', rotulo: 'O que aproveitar nessa imagem?', dica: 'a paleta, a tipografia…', permitirVazio: true, confirmar: 'Escolher a imagem' }).then((aproveitar) => {
       if (aproveitar === null) return;
       executar(imagem, () => chamar('projetoReferenciaImagem', { id: p.id, aproveitar }), (r) => (r ? 'Imagem guardada' : 'Cancelado')).then((r) => r && recarregar());
     }));
 
-  return h('section', { class: 'cartao', style: { '--i': 0, 'margin-bottom': '16px' } },
-    h('h2', {}, `Referências${refs.length ? ` (${refs.length})` : ''}`),
-    refs.length
-      ? h('div', { class: 'referencias' }, refs.map(cartao))
-      : h('p', { class: 'dica' }, 'Nenhuma referência. Link de site ganha print sozinho; os links de gosto do briefing do cliente entram aqui quando ele responde.'),
-    h('div', { class: 'botoes', style: { 'margin-top': '10px' } }, link, imagem));
+  return grupo('Referências', refs.length
+    ? h('div', { class: 'referencias' }, refs.map(cartao))
+    : h('p', { class: 'dica' }, 'Nenhuma referência ainda. O link de um site ganha uma foto da primeira tela, e os links que o cliente puser no briefing entram aqui sozinhos.'),
+  { conta: refs.length || null, fim: h('span', { class: 'botoes' }, link, imagem) });
 }
 
-function quadroDoProjeto(p, d) {
-  const a = p.andamento;
+function novaReferencia(p) {
+  const url = h('input', { type: 'text', placeholder: 'https://' });
+  const aproveitar = h('input', { type: 'text', placeholder: 'A paleta, o topo com vídeo' });
+  const guardar = h('button', { class: 'botao' }, icone('check'), 'Adicionar');
+  guardar.addEventListener('click', () => executar(guardar, () => chamar('projetoReferenciaLink', { id: p.id, url: url.value.trim(), aproveitar: aproveitar.value }),
+    (r) => (r.print ? 'Referência guardada, com a foto da tela' : `Referência guardada. ${maiuscula(r.motivo)}`)).then((r) => r && (fecharGaveta(), recarregar())));
+  abrirGaveta({
+    rotulo: p.nome,
+    titulo: 'Adicionar link',
+    miolo: h('div', { class: 'formulario' }, h('label', { class: 'campo' }, 'Link do site, post ou perfil', url), h('label', { class: 'campo' }, 'O que aproveitar (opcional)', aproveitar)),
+    pe: guardar,
+  });
+  url.focus();
+}
 
-  const voltar = h('button', { class: 'botao secundario' }, icone('esquerda'), 'Projetos');
-  voltar.addEventListener('click', () => { filtroProjetos.aberto = null; recarregar(); });
+/** Os formatos da peça, com o jeito de ler e de repor que o rascunho pede. */
+function campoFormatos(iniciais) {
+  const marcados = new Set(iniciais);
+  const caixas = Object.entries(FORMATOS).map(([valor, rotulo]) => {
+    const caixa = h('input', { type: 'checkbox', checked: marcados.has(valor), dados: { valor } });
+    caixa.addEventListener('change', () => (caixa.checked ? marcados.add(valor) : marcados.delete(valor)));
+    return h('label', { class: 'escolha' }, caixa, h('div', { class: 'texto' }, h('strong', {}, rotulo)));
+  });
+  const el = h('div', { class: 'opcoes-marcar', role: 'group', 'aria-label': 'Formato' }, caixas);
+  return {
+    el,
+    ler: () => [...marcados],
+    aplicar: (lista) => {
+      marcados.clear();
+      for (const f of lista) marcados.add(f);
+      for (const caixa of el.querySelectorAll('input')) caixa.checked = marcados.has(caixa.dataset.valor);
+    },
+  };
+}
 
-  const configurar = h('button', { class: 'botao secundario' }, icone('engrenagem'), 'Configurar');
-  configurar.addEventListener('click', () => configurarProjeto(p, d));
+/**
+ * Quem faz, num campo só: você, alguém da equipe, ou um nome escrito na hora (a gráfica, o primo que
+ * ilustra). `ler()` devolve `{ designerId, responsavel }`, e no máximo um dos dois vem preenchido.
+ */
+function campoQuemFaz(d, { designerId = null, responsavel = '' } = {}, aoMudar = null) {
+  const OUTRA = '#outra';
+  const solto = !designerId && responsavel && responsavel !== responsavelPadrao() ? responsavel : '';
+  const nome = h('input', { type: 'text', value: solto, placeholder: 'O nome de quem faz', 'aria-label': 'O nome de quem faz' });
+  const linhaDoNome = h('label', { class: 'campo', hidden: !solto }, 'Nome da pessoa', nome);
+  const escolha = h('select', { dados: { foco: 'quem' } },
+    h('option', { value: '' }, 'Você'),
+    d.equipe.filter((x) => x.ativo || x.id === designerId).map((x) => h('option', { value: x.id, selected: x.id === designerId }, `${x.nome}${x.lotado && x.id !== designerId ? ' (lotado)' : ''}`)),
+    h('option', { value: OUTRA, selected: Boolean(solto) }, 'Outra pessoa'));
+  const ler = () => (escolha.value === OUTRA ? { designerId: null, responsavel: nome.value.trim() } : { designerId: escolha.value || null, responsavel: '' });
+  escolha.addEventListener('change', () => {
+    linhaDoNome.hidden = escolha.value !== OUTRA;
+    // "Outra pessoa" ainda não diz quem: só vale quando o nome estiver escrito.
+    if (escolha.value === OUTRA) return nome.focus();
+    if (aoMudar) aoMudar(ler());
+  });
+  nome.addEventListener('change', () => { if (aoMudar && nome.value.trim()) aoMudar(ler()); });
+  return { escolha, linhaDoNome, ler };
+}
 
-  const nova = h('button', { class: 'botao chamar' }, icone('mais'), 'Nova demanda');
-  nova.addEventListener('click', () => {
-    /**
-     * Antes ela perguntava só a data e o formato, e o conteúdo tinha que ser escrito depois,
-     * abrindo a peça de novo. Quem está cadastrando conteúdo já tem o assunto e o roteiro na
-     * mão: o lugar de escrever é aqui, agora.
-     */
-    const ehSocial = p.tipo === 'social';
-    const titulo = h('input', { type: 'text', placeholder: ehSocial ? 'o assunto da peça' : 'Aplicações, Reels de lançamento…' });
-    const descricao = h('textarea', { rows: 8, placeholder: ehSocial ? 'o roteiro, os cards, a legenda…' : 'o que precisa ter' });
-    const textoArte = h('textarea', { rows: 4, placeholder: 'Card 1: o texto do primeiro card\nCard 2: …' });
-    const prazo = h('input', { type: 'date', value: ehSocial ? hojeISO() : '' });
-    const responsavel = h('input', { type: 'text', placeholder: `quem faz (em branco: ${responsavelPadrao()})` });
-    const prioridade = h('select', {}, ['normal', 'alta', 'urgente'].map((x) => h('option', { value: x }, x)));
-    const marcados = new Set(ehSocial ? ['estatico'] : []);
-    const caixas = Object.entries(FORMATOS).map(([v, rot]) => {
-      const caixa = h('input', { type: 'checkbox', checked: marcados.has(v) });
-      caixa.addEventListener('change', () => (caixa.checked ? marcados.add(v) : marcados.delete(v)));
-      return h('label', { class: 'escolha' }, caixa, h('div', { class: 'texto' }, h('strong', {}, rot)));
-    });
-    const caixaFormatos = h('div', { class: 'opcoes-marcar' }, caixas);
+/** Grava quem faz. Tirar o designer apaga também o nome, por isso o nome solto vai depois. */
+async function gravarQuemFaz(projetoId, demandaId, { designerId, responsavel }, antes = null, custo = undefined) {
+  if (designerId || antes || custo !== undefined) await chamar('projetoAtribuir', { id: projetoId, demandaId, designerId, custo });
+  if (!designerId) await chamar('projetoEditarDemanda', { id: projetoId, demandaId, campos: { responsavel } });
+  return true;
+}
 
-    const rascunho = ligarRascunho(`nova-demanda:${p.id}`, {
-      titulo,
-      descricao,
-      textoArte,
-      prazo,
-      responsavel,
-      prioridade,
-      formatos: {
-        el: caixaFormatos,
-        ler: () => [...marcados],
-        aplicar: (lista) => {
-          marcados.clear();
-          for (const f of lista) marcados.add(f);
-          for (const caixa of caixaFormatos.querySelectorAll('input')) {
-            const rotulo = caixa.parentElement.textContent.trim();
-            const valor = Object.entries(FORMATOS).find(([, r]) => r === rotulo);
-            caixa.checked = Boolean(valor && marcados.has(valor[0]));
-          }
-        },
-      },
-    }, { volateis: ['prazo'] });
+function novaTarefa(p, d) {
+  /**
+   * Antes ela perguntava só a data e o formato, e o conteúdo tinha que ser escrito depois,
+   * abrindo a peça de novo. Quem está cadastrando conteúdo já tem o assunto e o roteiro na
+   * mão: o lugar de escrever é aqui, agora.
+   */
+  const ehSocial = p.tipo === 'social';
+  const titulo = h('input', { type: 'text', placeholder: ehSocial ? 'O assunto do post' : 'Cardápio de mesa' });
+  const descricao = h('textarea', { rows: ehSocial ? 7 : 4, placeholder: ehSocial ? 'O roteiro, os cards, a legenda' : 'O que precisa ter' });
+  const textoArte = h('textarea', { rows: 4, placeholder: 'Card 1: o texto do primeiro card\nCard 2: …' });
+  const prazo = h('input', { type: 'date', value: ehSocial ? d.hoje : '' });
+  const quem = campoQuemFaz(d);
+  const prioridade = h('select', {}, d.prioridades.map((x) => h('option', { value: x }, maiuscula(x))));
+  const formatos = campoFormatos(ehSocial ? ['estatico'] : []);
 
-    const cadastrar = h('button', { class: 'botao chamar' }, icone('check'), 'Cadastrar');
-    cadastrar.addEventListener('click', () =>
-      executar(cadastrar, () => chamar('projetoDemanda', {
+  const rascunho = ligarRascunho(`nova-demanda:${p.id}`, { titulo, descricao, textoArte, prazo, prioridade, formatos }, { volateis: ['prazo'] });
+
+  const cadastrar = h('button', { class: 'botao chamar' }, icone('check'), 'Cadastrar');
+  cadastrar.addEventListener('click', () => {
+    const quemFaz = quem.ler();
+    return executar(cadastrar, async () => {
+      const criada = await chamar('projetoDemanda', {
         id: p.id,
         titulo: titulo.value,
         descricao: descricao.value,
         textoArte: ehSocial ? textoArte.value : '',
         prazo: prazo.value || null,
-        responsavel: responsavel.value,
+        responsavel: quemFaz.responsavel,
         prioridade: prioridade.value,
-        formatos: [...marcados],
-      }), (r) => `${r} criada`).then((r) => r && (rascunho.limpar(), fecharGaveta(), recarregar())));
-
-    abrirGaveta({
-      rotulo: p.nome,
-      titulo: 'Nova demanda',
-      subtitulo: ehSocial ? 'O assunto, o roteiro e a data — tudo de uma vez' : 'O que precisa ser feito, e para quando',
-      miolo: [
-        h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'A peça'),
-          h('div', { class: 'caixa' },
-            h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, ehSocial ? 'Assunto' : 'Título', titulo),
-            h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, ehSocial ? 'Roteiro e legenda' : 'Descrição', descricao),
-            ehSocial ? h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'Texto da arte (opcional)', textoArte) : null,
-            ehSocial ? h('div', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'O que é (pode marcar mais de um)', caixaFormatos) : null,
-            h('div', { class: 'linha-campos' },
-              h('label', { class: 'campo' }, ehSocial ? 'Publica em' : 'Prazo', prazo),
-              h('label', { class: 'campo' }, 'Responsável', responsavel),
-              h('label', { class: 'campo' }, 'Prioridade', prioridade)),
-            avisoDeRascunho(rascunho))),
-        h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'De onde vem o conteúdo'),
-          h('p', { class: 'dica' }, 'Já tem o texto pronto num documento? Feche isto e use "Colar conteúdo" — ele lê o roteiro inteiro e preenche a peça.')),
-      ],
-      pe: [cadastrar],
-    });
-    titulo.focus();
-  });
-
-  /**
-   * Mandar as peças para o cliente aprovar.
-   */
-  const prontasParaEnviar = p.demandas.filter((x) => (x.versoes || []).some((v) => v.estado === 'rascunho'));
-  const enviar = h('button', { class: 'botao chamar' }, icone('link'), `Mandar ${prontasParaEnviar.length} para aprovação`);
-  enviar.addEventListener('click', () => {
-    perguntar({ titulo: 'Mandar para aprovação', rotulo: 'Recado para o cliente (opcional)', dica: 'Olha com calma e me diz o que achou.', multilinha: true, permitirVazio: true, confirmar: 'Mandar' }).then((recado) => {
-      if (recado === null) return;
-      executar(enviar, async () => {
-        const id = await chamar('aprovacaoNova', { projetoId: p.id, demandaIds: prontasParaEnviar.map((x) => x.id), recado });
-        if (!id || id.erro) return id;
-        return chamar('aprovacaoPublicar', { id });
-      }, (pub) => (pub && pub.url ? 'No ar — mensagem copiada' : 'Enviado')).then((r) => {
-        if (!r || !r.url) return;
-        if (r.retidas && r.retidas.length) aviso(`Na página do cliente: ${r.retidas.map((x) => `${x.titulo} — ${x.motivo}`).join('; ')}. Confira a descrição.`, 'erro');
-        chamar('copiar', { texto: r.mensagem ? r.mensagem.texto : r.url });
-        if (r.mensagem && r.mensagem.whatsapp) {
-          avisoComAcao('Mensagem copiada, com o link dentro.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: r.mensagem.whatsapp }));
-        }
-        recarregar();
+        formatos: formatos.ler(),
       });
-    });
+      rascunho.limpar();
+      if (quemFaz.designerId) {
+        // O canal devolve o título, não o número da tarefa: ela é a última do projeto com esse nome.
+        const dono = (await chamar('projetos', { status: null })).lista.find((x) => x.id === p.id);
+        const nova = dono.demandas.filter((x) => x.titulo === criada).pop();
+        await gravarQuemFaz(p.id, nova.id, quemFaz);
+      }
+      return criada;
+    }, (r) => `Tarefa criada: ${r}`).then((r) => r && (fecharGaveta(), recarregar()));
   });
 
-  const trazer = h('button', { class: 'botao secundario' }, icone('refazer'), 'Trazer respostas');
-  trazer.addEventListener('click', () =>
-    executar(trazer, () => chamar('aprovacaoSincronizar', {}), (lista) => (lista && lista.length ? `${lista.length} ${lista.length === 1 ? 'resposta nova' : 'respostas novas'}` : 'Nenhuma resposta nova ainda')).then((r) => {
+  abrirGaveta({
+    rotulo: p.nome,
+    titulo: 'Nova tarefa',
+    miolo: h('div', { class: 'formulario' },
+      avisoDeRascunho(rascunho),
+      h('label', { class: 'campo' }, ehSocial ? 'Assunto' : 'Título', titulo),
+      h('label', { class: 'campo' }, ehSocial ? 'Roteiro e legenda' : 'Descrição', descricao),
+      ehSocial ? h('label', { class: 'campo' }, 'Texto da arte (opcional)', textoArte) : null,
+      ehSocial ? h('div', { class: 'campo' }, 'Formato (pode marcar mais de um)', formatos.el) : null,
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, ehSocial ? 'Publica em' : 'Prazo', prazo), h('label', { class: 'campo' }, 'Prioridade', prioridade), h('label', { class: 'campo' }, 'Quem faz', quem.escolha)),
+      quem.linhaDoNome,
+      ehSocial ? h('p', { class: 'dica' }, 'Já tem o texto pronto num documento? Use "Colar conteúdo", na página do projeto.') : null),
+    pe: [cadastrar],
+  });
+  titulo.focus();
+}
+
+/** As tarefas com arte guardada que o cliente ainda não viu. */
+const prontasParaMandar = (tarefas) => tarefas.filter((t) => (t.versoes || []).some((v) => v.estado === 'rascunho'));
+
+/** Mandar as peças para o cliente aprovar. */
+async function mandarParaAprovacao(p, tarefas, { voltar = false, depois = recarregar } = {}) {
+  const varias = tarefas.length > 1;
+  const resposta = await perguntar({
+    titulo: 'Mandar para aprovação',
+    rotulo: 'Recado para o cliente (opcional)',
+    dica: 'Olha com calma e me diz o que achou.',
+    multilinha: true,
+    permitirVazio: true,
+    confirmar: 'Criar o link e mandar',
+    voltar,
+    escolha: varias ? { rotulo: 'O que vai', opcoes: tarefas.map((t) => [t.id, t.titulo]), valor: tarefas.map((t) => t.id), falta: 'Marque ao menos uma arte.' } : null,
+  });
+  if (resposta === null) return;
+  const recado = varias ? resposta.texto : resposta;
+  const demandaIds = varias ? resposta.escolhas : tarefas.map((t) => t.id);
+  const r = await executar(null, async () => {
+    const id = await chamar('aprovacaoNova', { projetoId: p.id, demandaIds, recado });
+    if (!id || id.erro) return id;
+    return chamar('aprovacaoPublicar', { id });
+  }, (pub) => (pub && pub.url ? 'O link está no ar e a mensagem foi copiada' : 'Enviado'));
+  if (!r || !r.url) return;
+  if (r.retidas && r.retidas.length) aviso(`Na página do cliente: ${r.retidas.map((x) => `${x.titulo} — ${x.motivo}`).join('; ')}. Confira a descrição.`, 'erro');
+  chamar('copiar', { texto: r.mensagem ? r.mensagem.texto : r.url });
+  if (r.mensagem && r.mensagem.whatsapp) {
+    avisoComAcao('Mensagem copiada, com o link dentro.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: r.mensagem.whatsapp }));
+  }
+  return depois();
+}
+
+function botaoTrazerRespostas(classe = 'botao secundario', depois = recarregar) {
+  const b = h('button', { class: classe }, icone('refazer'), 'Trazer respostas');
+  b.addEventListener('click', () =>
+    executar(b, () => chamar('aprovacaoSincronizar', {}), (lista) => (lista && lista.length ? plural(lista.length, 'resposta nova', 'respostas novas') : 'Nenhuma resposta nova ainda')).then((r) => {
       if (r === undefined) return;
       avisarDoDrive(r);
-      recarregar();
+      return depois();
     }));
+  return b;
+}
 
-  const colar = h('button', { class: 'botao secundario' }, icone('documento'), 'Colar conteúdo');
-  colar.addEventListener('click', () => {
-    perguntar({ titulo: 'Colar conteúdo', rotulo: 'Cole o texto da peça', multilinha: 12, dica: 'O roteiro, o conceito, os cards…', confirmar: 'Ler', chave: `colar:${p.id}` }).then(async (texto) => {
-      if (!texto) return;
-      const peca = await executar(null, () => chamar('pautaUmaPeca', { texto }), null);
-      // Só agora o rascunho pode ir embora: se a leitura falhou, o texto colado continua lá.
-      if (peca) {
-        limparRascunho(`colar:${p.id}`);
-        revisarPeca(p, peca, texto);
-      }
-    });
-  });
-
-  /** Desfaz uma importação que veio errada: só some o que não tem nada dentro. */
-  const limpar = h('button', { class: 'botao pequeno secundario' }, icone('lixo'), 'Limpar vazias');
-  limpar.addEventListener('click', async () => {
-    const r = await chamar('projetoLimpar', { id: p.id, mesmo: false });
-    if (!r || !r.vazias.length) return aviso('Nenhuma demanda vazia neste projeto.');
-    if (!await confirmarNaTela(`${r.vazias.length} demandas não têm nada dentro (sem prazo, formato, comentário, arquivo ou versão).\n\nApagar?`)) return;
-    executar(limpar, () => chamar('projetoLimpar', { id: p.id, mesmo: true }), (x) => `${x.apagadas.length} apagadas`).then((x) => x && recarregar());
-  });
-
-  /**
-   * O mês inteiro de uma vez (item 16) — o app distribui as datas e os formatos.
-   */
-  const calendario = h('button', { class: 'botao secundario' }, icone('relogio'), 'Montar o mês');
-  calendario.addEventListener('click', async () => {
-    const proximo = (() => {
-      const [ano, mes] = hojeISO().slice(0, 7).split('-').map(Number);
-      return mes === 12 ? `${ano + 1}-01` : `${ano}-${String(mes + 1).padStart(2, '0')}`;
-    })();
-    const campoMes = h('input', { type: 'month', value: proximo });
-    const quantas = h('input', { type: 'number', min: '1', max: '31', value: '12' });
-    const cadencia = h('select', {}, [['tres-semana', '3x por semana (seg, qua, sex)'], ['duas-semana', '2x por semana (ter, qui)'], ['diario', 'Todo dia útil'], ['todos', 'Qualquer dia']].map(([v, r]) => h('option', { value: v }, r)));
-    const porFormato = { estatico: h('input', { type: 'number', min: '0', value: '8' }), carrossel: h('input', { type: 'number', min: '0', value: '2' }), storys: h('input', { type: 'number', min: '0', value: '2' }), 'capa-reels': h('input', { type: 'number', min: '0', value: '0' }) };
-    const previa = h('div', { class: 'caixa', style: { 'max-height': '260px', overflow: 'auto' } });
-
-    const lerMistura = () => Object.fromEntries(Object.entries(porFormato).map(([k, el]) => [k, Number(el.value) || 0]));
-    const pedido = () => ({ id: p.id, mes: campoMes.value, quantas: Number(quantas.value), mistura: lerMistura(), cadencia: cadencia.value });
-    const desenhar = async () => {
-      const r = await chamar('calendarioVer', pedido());
-      if (!r) return;
-      previa.replaceChildren(
-        h('ul', { class: 'historico' }, [
-          ...r.jaExistem.map((d) => h('li', {}, h('strong', {}, dataCurta(d.prazo)), ' — ', h('span', { class: 'etiqueta' }, 'já está no quadro'), ` ${d.titulo}`)),
-          ...r.pecas.map((x) => h('li', {}, h('strong', {}, dataCurta(x.data)), ' — ', x.formatos.map((f) => FORMATOS[f]).join(' + ') || 'sem formato')),
-        ]),
-      );
-    };
-    for (const el of [campoMes, quantas, cadencia, ...Object.values(porFormato)]) el.addEventListener('change', desenhar);
-
-    const copiar = h('button', { class: 'botao chamar' }, icone('chat'), 'Copiar o prompt');
-    copiar.addEventListener('click', () =>
-      executar(copiar, () => chamar('calendarioPrompt', pedido()), (r) => `${r.caracteres} caracteres copiados — cole no Claude`)
-        .then((r) => r && promptDoMes(r, pedido())));
-
-    abrirGaveta({
-      rotulo: 'Conteúdo',
-      titulo: 'Montar o mês',
-      subtitulo: 'O app monta as datas e os formatos, e escreve o pedido para a IA',
-      miolo: [
-        h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Como publicar'),
-          h('div', { class: 'caixa' },
-            h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Mês', campoMes), h('label', { class: 'campo' }, 'Quantas peças', quantas), h('label', { class: 'campo' }, 'Cadência', cadencia)),
-            h('div', { class: 'linha-campos', style: { 'margin-top': '10px' } },
-              h('label', { class: 'campo' }, 'Estáticos', porFormato.estatico),
-              h('label', { class: 'campo' }, 'Carrosséis', porFormato.carrossel),
-              h('label', { class: 'campo' }, 'Storys', porFormato.storys),
-              h('label', { class: 'campo' }, 'Capas de Reels', porFormato['capa-reels'])))),
-        h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Como vai ficar'), previa,
-          h('p', { class: 'dica' }, 'Nada é criado agora. Copie o prompt, leve na IA e volte com a resposta no "Colar conteúdo" — o mês entra de uma vez, já com assunto e roteiro.')),
-      ],
-      pe: [copiar],
-    });
-    desenhar();
-  });
-
-  const pasta = h('button', { class: 'botao secundario' }, icone('abrir'), p.drive && p.drive.url ? 'Abrir a pasta' : 'Pasta no Drive');
-  pasta.addEventListener('click', () => {
-    if (p.drive && p.drive.url) return chamar('abrirLink', { url: p.drive.url });
-    executar(pasta, () => chamar('projetoPasta', { id: p.id }), 'Pasta ligada no Drive').then((r) => r && recarregar());
-  });
-
-  /**
-   * FINALIZAR PROJETO — item 11 do plano.
-   */
-  const perguntarProjeto = h('button', { class: 'botao secundario' }, icone('chat'), 'Perguntar');
-  perguntarProjeto.addEventListener('click', () => perguntarSobre({ clienteId: p.clienteId, projetoId: p.id, titulo: p.nome }));
-
-  const concluir = h('button', { class: p.status === 'concluido' ? 'botao secundario' : 'botao chamar' }, icone('check'), p.status === 'concluido' ? 'Reabrir' : 'Finalizar projeto');
-  concluir.addEventListener('click', async () => {
-    if (p.status === 'concluido') {
-      return executar(concluir, () => chamar('projetoEditar', { id: p.id, campos: { status: 'aberto' } }), 'Projeto reaberto').then((r) => r && recarregar());
+function colarConteudo(p) {
+  perguntar({ titulo: 'Colar conteúdo', rotulo: 'Cole o texto de uma peça ou a pauta inteira', multilinha: 12, dica: 'O roteiro, o conceito, os cards', confirmar: 'Ler', chave: `colar:${p.id}` }).then(async (texto) => {
+    if (!texto) return;
+    const peca = await executar(null, () => chamar('pautaUmaPeca', { texto }), null);
+    // Só agora o rascunho pode ir embora: se a leitura falhou, o texto colado continua lá.
+    if (peca) {
+      limparRascunho(`colar:${p.id}`);
+      revisarPeca(p, peca, texto);
     }
-    const avisos = await chamar('projetoAvisos', { id: p.id });
-    if (Array.isArray(avisos) && avisos.length && !await confirmarNaTela(`Antes de finalizar:\n\n• ${avisos.join('\n• ')}\n\nFinalizar mesmo assim?`)) return;
-    const comArquivos = await confirmarNaTela('Quer escolher agora os arquivos finais para subir na pasta de entrega?', { sim: 'Escolher os arquivos', nao: 'Finalizar sem subir' });
-    executar(concluir, () => chamar('projetoFinalizar', { id: p.id, comArquivos }), (r) => (r ? `${r.nome} entregue${r.subidos ? ` · ${r.subidos} arquivo(s) no Drive` : ''} · pós-venda marcado` : 'Cancelado')).then((r) => {
-      if (!r) return;
-      if (r.mensagem) chamar('copiar', { texto: r.mensagem.texto });
-      recarregar();
-    });
   });
+}
 
-  const cartaoDemanda = (dem, k) => {
-    const cartao = h('div', { class: 'ficha-cliente', style: { '--i': k }, draggable: true, onclick: () => abrirDemanda(p.id, dem.id) },
-      h('strong', {}, dem.titulo),
-      h('span', {}, [dem.quemFaz || responsavelPadrao(), formatosDe(dem)].filter(Boolean).join(' · ')),
-      h('div', { class: 'linha-ciclo' },
-        dem.prioridade !== 'normal' ? h('span', { class: `etiqueta ${CLASSE_PRIORIDADE[dem.prioridade]}` }, dem.prioridade) : null,
-        dem.prazo ? h('span', { class: `etiqueta ${dem.prazo < hojeISO() && dem.etapa !== 'pronto' ? 'perigo' : ''}` }, dataCurta(dem.prazo).slice(0, 5)) : null,
-        dem.comentarios.length ? h('span', { class: 'etiqueta' }, `${dem.comentarios.length} 💬`) : null,
-        dem.arquivos.length ? h('span', { class: 'etiqueta' }, `${dem.arquivos.length} 📎`) : null));
+/**
+ * O mês inteiro de uma vez (item 16) — o app distribui as datas e os formatos.
+ */
+function montarMes(p, hoje) {
+  const proximo = (() => {
+    const [ano, mes] = hoje.slice(0, 7).split('-').map(Number);
+    return mes === 12 ? `${ano + 1}-01` : `${ano}-${String(mes + 1).padStart(2, '0')}`;
+  })();
+  const campoMes = h('input', { type: 'month', value: proximo });
+  const quantas = h('input', { type: 'number', min: '1', max: '31', value: '12' });
+  const cadencia = h('select', {}, [['tres-semana', '3 por semana (seg, qua, sex)'], ['duas-semana', '2 por semana (ter, qui)'], ['diario', 'Todo dia útil'], ['todos', 'Qualquer dia']].map(([v, r]) => h('option', { value: v }, r)));
+  const porFormato = { estatico: h('input', { type: 'number', min: '0', value: '8' }), carrossel: h('input', { type: 'number', min: '0', value: '2' }), storys: h('input', { type: 'number', min: '0', value: '2' }), 'capa-reels': h('input', { type: 'number', min: '0', value: '0' }) };
+  const previa = h('div', {});
 
-    cartao.addEventListener('dragstart', (e) => {
-      e.dataTransfer.setData('text/plain', dem.id);
-      e.dataTransfer.effectAllowed = 'move';
-      cartao.classList.add('arrastando');
-    });
-    cartao.addEventListener('dragend', () => cartao.classList.remove('arrastando'));
-    return cartao;
+  const lerMistura = () => Object.fromEntries(Object.entries(porFormato).map(([k, el]) => [k, Number(el.value) || 0]));
+  const pedido = () => ({ id: p.id, mes: campoMes.value, quantas: Number(quantas.value), mistura: lerMistura(), cadencia: cadencia.value });
+  const desenhar = async () => {
+    const r = await executar(null, () => chamar('calendarioVer', pedido()));
+    if (!r) return;
+    const dias = [...r.jaExistem.map((x) => [x.prazo, x.titulo, 'já está no projeto']), ...r.pecas.map((x) => [x.data, x.formatos.map((f) => FORMATOS[f]).join(' + ') || 'Sem formato', ''])].sort((a, b) => a[0].localeCompare(b[0]));
+    previa.replaceChildren(emLinhas(dias.map(([dia, texto, nota]) => [h('span', { class: 'data' }, diaEMes(dia)), h('span', { class: 'estica' }, texto), nota ? h('small', { class: 'fim' }, nota) : null])));
   };
+  for (const el of [campoMes, quantas, cadencia, ...Object.values(porFormato)]) el.addEventListener('change', desenhar);
 
-  const coluna = (etapa, i) => {
-    const deles = p.demandas.filter((x) => x.etapa === etapa);
-    const col = h('div', { class: 'coluna', dados: { etapa }, style: { '--i': i } },
-      h('h3', {}, d.rotulos[etapa], h('span', {}, String(deles.length))),
-      deles.map(cartaoDemanda));
+  const copiar = h('button', { class: 'botao chamar' }, icone('copiar'), 'Copiar o pedido');
+  copiar.addEventListener('click', () =>
+    executar(copiar, () => chamar('calendarioPrompt', pedido()), 'Pedido copiado. Cole no Claude.')
+      .then((r) => r && promptDoMes(r, pedido())));
 
+  abrirGaveta({
+    rotulo: p.nome,
+    titulo: 'Montar o mês',
+    subtitulo: 'O app escolhe as datas e copia um pedido pronto para você colar no Claude.',
+    miolo: [
+      h('div', { class: 'formulario' },
+        h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Mês', campoMes), h('label', { class: 'campo' }, 'Quantas peças', quantas)),
+        h('label', { class: 'campo' }, 'Ritmo', cadencia),
+        h('div', { class: 'linha-campos de-4' },
+          h('label', { class: 'campo' }, 'Estáticos', porFormato.estatico),
+          h('label', { class: 'campo' }, 'Carrosséis', porFormato.carrossel),
+          h('label', { class: 'campo' }, 'Storys', porFormato.storys),
+          h('label', { class: 'campo' }, 'Capas de Reels', porFormato['capa-reels']))),
+      grupo('Como vai ficar', previa),
+      h('p', { class: 'dica' }, 'Nada é criado agora. Traga a resposta do Claude e use "Colar conteúdo": o mês entra de uma vez.'),
+    ],
+    pe: [copiar],
+  });
+  void desenhar();
+}
+
+/** Desfaz uma importação que veio errada: só some o que não tem nada dentro. */
+async function limparVazias(p) {
+  const r = await executar(null, () => chamar('projetoLimpar', { id: p.id, mesmo: false }));
+  if (!r) return;
+  if (!r.vazias.length) return aviso('Nenhuma tarefa vazia neste projeto.');
+  const quantas = plural(r.vazias.length, 'tarefa vazia', 'tarefas vazias');
+  if (!await confirmarNaTela(`${quantas}, sem prazo, formato, texto, comentário, arquivo ou arte:\n\n${r.vazias.slice(0, 8).map((t) => `• ${t.titulo}`).join('\n')}${r.vazias.length > 8 ? `\n• e mais ${r.vazias.length - 8}` : ''}\n\nIsso não volta.`, { sim: `Apagar ${quantas}`, perigo: true })) return;
+  executar(null, () => chamar('projetoLimpar', { id: p.id, mesmo: true }), (x) => plural(x.apagadas.length, 'tarefa vazia apagada', 'tarefas vazias apagadas')).then((x) => x && (fecharGaveta(), recarregar()));
+}
+
+/** Encerrar o projeto: o que ainda falta, e se os arquivos finais vão para o Drive agora. */
+async function finalizarProjeto(p) {
+  const avisos = await executar(null, () => chamar('projetoAvisos', { id: p.id }));
+  if (!avisos) return;
+  const faltam = Array.isArray(avisos) ? avisos : [];
+  const fechar = (rotulo, comArquivos, classe) => {
+    const b = h('button', { class: classe }, rotulo);
+    b.addEventListener('click', () =>
+      executar(b, () => chamar('projetoFinalizar', { id: p.id, comArquivos }), (r) => (r ? `${r.nome} entregue${r.subidos ? `, com ${plural(r.subidos, 'arquivo', 'arquivos')} no Drive` : ''}. Pós-venda marcado.` : 'Cancelado')).then((r) => {
+        // Cancelar a escolha dos arquivos volta como `true`, sem projeto: a ficha fica.
+        if (!r || !r.nome) return;
+        if (r.mensagem) chamar('copiar', { texto: r.mensagem.texto });
+        fecharGaveta();
+        recarregar();
+      }));
+    return b;
+  };
+  abrirGaveta({
+    rotulo: p.nome,
+    titulo: 'Finalizar projeto',
+    miolo: [
+      faltam.length
+        ? grupo('Antes de finalizar', h('ul', { class: 'impedimentos' }, faltam.map((x) => h('li', {}, `${maiuscula(emTarefas(x))}.`))))
+        : h('p', {}, 'Tudo pronto por aqui.'),
+      h('p', {}, 'Quer mandar os arquivos finais para a pasta de entrega do cliente, no Drive?'),
+      h('p', { class: 'dica' }, 'A mensagem de entrega é copiada no fim, e o app marca os contatos de pós-venda.'),
+    ],
+    pe: [fechar('Finalizar sem subir', false, 'botao secundario'), fechar('Escolher arquivos e finalizar', true, 'botao')],
+  });
+}
+
+/** O que entrou, o que sai para quem ajuda e o que sobra. */
+async function dinheiroDoProjeto(p) {
+  const r = await executar(null, async () => ({ x: await chamar('projetoDinheiro', { id: p.id }) }));
+  if (!r) return;
+  const pagas = p.demandas.filter((t) => t.custo);
+  const custo = pagas.reduce((s, t) => s + t.custo, 0);
+  const m = r.x && r.x.margem;
+  abrirGaveta({
+    rotulo: p.nome,
+    titulo: 'Dinheiro do projeto',
+    miolo: [
+      m ? numerosEmFila([['Vendido', semCentavos(real(m.vendido))], ['Para a equipe', semCentavos(real(m.custo))], ['Sobra', `${semCentavos(real(m.margem))}${m.porcento === null ? '' : ` (${m.porcento}%)`}`]])
+        : h('p', { class: 'dica' }, 'Este projeto não veio de uma proposta, então o app não sabe por quanto ele foi vendido.'),
+      m ? grupo('Recebido', emLinhas([
+        [h('span', { class: 'estica' }, r.x.recebido.quitado ? 'Tudo recebido' : 'Até agora'), h('strong', { class: 'fim' }, semCentavos(real(r.x.recebido.somado)))],
+        r.x.recebido.restante ? [h('span', { class: 'estica' }, 'Falta receber'), h('strong', { class: 'fim' }, semCentavos(real(r.x.recebido.restante)))] : null,
+      ].filter(Boolean))) : null,
+      grupo('Para a equipe', pagas.length ? emLinhas(pagas.map((t) => [
+        h('div', { class: 'estica' }, nomeLink(t.titulo, () => abrirDemanda(p.id, t.id)), h('small', {}, quemFazADe(t))),
+        h('strong', { class: 'fim' }, semCentavos(real(t.custo)))])) : h('p', { class: 'dica' }, 'Nenhuma tarefa com valor pago a alguém.'), { fim: !m && custo ? semCentavos(real(custo)) : null }),
+    ],
+    pe: r.x ? [h('button', { class: 'botao secundario', onclick: () => abrirProposta(r.x.proposta) }, 'Ver a proposta')] : null,
+  });
+}
+
+/** O que se faz de vez em quando com o projeto, fora do caminho da tarefa. */
+function maisAcoes(p, d) {
+  const item = (nomeIcone, rotulo, aoClicar) => {
+    const b = h('button', { class: 'botao secundario' }, icone(nomeIcone), rotulo);
+    b.addEventListener('click', () => aoClicar(b));
+    return b;
+  };
+  abrirGaveta({
+    rotulo: p.nome,
+    titulo: 'Mais ações',
+    miolo: h('div', { class: 'menu-da-ficha' },
+      item('engrenagem', 'Configurar o projeto', () => configurarProjeto(p, d)),
+      item('chat', 'Perguntar ao Claude', () => perguntarSobre({ clienteId: p.clienteId, projetoId: p.id })),
+      item('documento', 'Gerar documento', () => gerarDocumentoDe(p)),
+      item('abrir', p.drive && p.drive.url ? 'Abrir a pasta no Drive' : 'Criar a pasta no Drive', (b) => pastaDoProjeto(p, b)),
+      item('dinheiro', 'Dinheiro do projeto', () => dinheiroDoProjeto(p)),
+      item('lista', 'Ver a ficha do cliente', () => abrirCliente(p.clienteId)),
+      item('refazer', 'Limpar tarefas vazias', () => limparVazias(p)),
+      p.status === 'concluido' ? botaoReabrir(p) : item('check', 'Finalizar projeto', () => finalizarProjeto(p)),
+      botaoApagar('este projeto', 'projetoApagar', { id: p.id }, () => { filtroProjetos.aberto = null; fecharGaveta(); return irPara('projetos'); },
+        { pequeno: false, pergunta: `Apagar o projeto "${p.nome}"? As tarefas, os comentários e os arquivos ligados a ele somem. Isso não volta.` })),
+  });
+}
+
+function pastaDoProjeto(p, botao) {
+  if (p.drive && p.drive.url) return chamar('abrirLink', { url: p.drive.url });
+  return executar(botao, () => chamar('projetoPasta', { id: p.id }), 'Pasta criada no Drive').then((r) => r && (fecharGaveta(), recarregar()));
+}
+
+const gerarDocumentoDe = async (p) => {
+  const d = await executar(null, () => chamar('documentos'));
+  if (d) return abrirGeradorDeDocumento(d, p.clienteId, p.id);
+};
+
+/** As tarefas por etapa, de arrastar; a etapa também muda pelo campo da ficha, para quem usa o teclado. */
+function quadroDeTarefas(p, d, tarefas) {
+  const cartao = (t) => {
+    const el = h('button', { class: 'cartao-do-quadro', draggable: true, dados: { tarefa: t.id }, onclick: () => abrirDemanda(p.id, t.id) },
+      h('strong', {}, t.titulo),
+      h('small', {}, [quemFazADe(t), formatosDe(t), prioridadeFalada(t)].filter(Boolean).join(', ')),
+      h('span', { class: 'rodape' },
+        h('span', { class: t.atrasada ? 'perigo-texto' : '' }, t.etapa === 'pronto' && t.prazo ? diaEMes(t.prazo) : prazoFalado(t.prazo, d.hoje)),
+        (t.comentarios || []).length ? h('span', { title: plural(t.comentarios.length, 'comentário', 'comentários') }, icone('chat'), String(t.comentarios.length)) : null,
+        (t.arquivos || []).length ? h('span', { title: plural(t.arquivos.length, 'arquivo', 'arquivos') }, icone('documento'), String(t.arquivos.length)) : null));
+    el.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/plain', t.id);
+      e.dataTransfer.effectAllowed = 'move';
+      el.classList.add('arrastando');
+    });
+    el.addEventListener('dragend', () => el.classList.remove('arrastando'));
+    return el;
+  };
+  return h('div', { class: 'quadro-novo de-6' }, d.etapas.map((etapa) => {
+    const delas = tarefas.filter((t) => t.etapa === etapa);
+    const col = h('section', { dados: { etapa } }, h('h2', {}, d.rotulos[etapa], h('span', { class: 'conta' }, String(delas.length))), delas.map(cartao), delas.length ? null : h('p', { class: 'sub' }, 'Nenhuma'));
     col.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; col.classList.add('alvo'); });
-    col.addEventListener('dragleave', () => col.classList.remove('alvo'));
+    col.addEventListener('dragleave', (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('alvo'); });
     col.addEventListener('drop', (e) => {
       e.preventDefault();
       col.classList.remove('alvo');
-      const demandaId = e.dataTransfer.getData('text/plain');
-      if (!demandaId) return;
-      executar(null, () => chamar('projetoMover', { id: p.id, demandaId, etapa }), `${d.rotulos[etapa]}`).then((r) => r && recarregar());
+      const t = tarefas.find((x) => x.id === e.dataTransfer.getData('text/plain'));
+      if (!t || t.etapa === etapa) return;
+      executar(null, () => chamar('projetoMover', { id: p.id, demandaId: t.id, etapa }), `${t.titulo}: ${d.rotulos[etapa]}`).then((r) => r && recarregar());
     });
     return col;
-  };
+  }));
+}
 
-  /**
-   * Avisa, não tranca — às vezes o combinado veio por áudio e o briefing é formalidade.
-   */
+/** A página do projeto: o que fazer agora no alto, e o resto em abas. */
+function paginaDoProjeto(p, d) {
+  const f = filtroProjetos;
+  const a = p.andamento;
+  const tarefas = tarefasDe(p, d.hoje).sort((x, y) => Number(x.etapa === 'pronto') - Number(y.etapa === 'pronto') || porPrazo(x, y));
+  const comCliente = tarefas.filter((t) => t.etapa === 'com-cliente');
+  const paraMandar = prontasParaMandar(tarefas);
+  const envios = (d.envios || []).filter((e) => e.projetoId === p.id);
+  const concluido = p.status === 'concluido';
+  const aEntregar = !concluido && a.total > 0 && a.prontas === a.total;
+  const nova = () => novaTarefa(p, d);
+
+  const passo = concluido ? botaoReabrir(p)
+    : aEntregar ? h('button', { class: 'botao chamar', onclick: () => finalizarProjeto(p) }, icone('check'), 'Finalizar projeto')
+      : paraMandar.length ? h('button', { class: 'botao secundario', onclick: () => mandarParaAprovacao(p, paraMandar) }, icone('link'), `Mandar ${paraMandar.length} para aprovação`)
+        : envios.some((e) => e.noAr && e.aguardando) ? botaoTrazerRespostas() : null;
+
   const esperando = p.aguardandoBriefing;
-  const tarja = esperando
-    ? h('div', { class: 'tarja-briefing' },
-        h('strong', {}, esperando.enviado ? `Briefing ainda não respondido${esperando.dias ? ` — ${esperando.dias} ${esperando.dias === 1 ? 'dia' : 'dias'} esperando` : ''}` : 'Briefing ainda não foi enviado'),
-        h('span', {}, 'Identidade visual começa depois do briefing: é ele que faz o projeto sair com a cara do cliente, e não com a sua.'),
-        esperando.url
-          ? (() => {
-              const b = h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar o link do briefing');
-              b.addEventListener('click', () => executar(b, () => chamar('copiar', { texto: esperando.url }), 'Link do briefing copiado'));
-              return b;
-            })()
-          : null)
-    : null;
+  const copiarBriefing = esperando && esperando.url ? h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar o link do briefing') : null;
+  if (copiarBriefing) copiarBriefing.addEventListener('click', () => executar(copiarBriefing, () => chamar('copiar', { texto: esperando.url }), 'Link do briefing copiado'));
+  // Avisa, não tranca: às vezes o combinado veio por áudio e o briefing é formalidade.
+  const faixaDoBriefing = esperando ? h('div', { class: 'faixa-aviso' },
+    situacao('cliente', esperando.enviado ? `Briefing ainda não respondido${esperando.dias ? `, há ${plural(esperando.dias, 'dia', 'dias')}` : ''}` : 'O briefing ainda não foi enviado'),
+    copiarBriefing || h('button', { class: 'botao pequeno secundario', onclick: () => mudar({ aba: 'briefing' }) }, 'Ver o briefing')) : null;
 
-  const docs = h('button', { class: 'botao secundario' }, icone('documento'), 'Documentos');
-  docs.addEventListener('click', async () => {
-    const d2 = await chamar('documentos');
-    const mes = h('input', { type: 'month', value: hojeISO().slice(0, 7) });
+  const doProjeto = { hoje: d.hoje, rotulos: d.rotulos };
+  const emLista = (quais) => h('ul', { class: 'linhas' }, quais.map((t) => linhaDaTarefa(t, {
+    ...doProjeto,
+    sub: [quemFazADe(t), formatosDe(t), prioridadeFalada(t), (t.versoes || []).length ? `versão ${t.versoes.length}` : '', custoFalado(t)],
+  })));
 
-    const linhaTipo = (tipo, def) => {
-      const b = h('button', { class: 'botao pequeno' }, icone('documento'), def.rotulo);
-      b.addEventListener('click', () =>
-        executar(b, () => chamar('documentoGerar', { projetoId: p.id, tipo, mes: tipo === 'relatorio' ? `${mes.value}` : undefined }),
-          (r) => `${r.titulo} pronto${r.drive ? ' — e no Drive do cliente' : ''}`).then((r) => r && recarregar()));
-      return h('li', {}, h('strong', {}, def.rotulo), def.interno ? h('span', { class: 'etiqueta', style: { 'margin-left': '6px' } }, 'interno') : null,
-        tipo === 'relatorio' ? h('div', { style: { margin: '6px 0' } }, h('label', { class: 'campo' }, 'Mês', mes)) : null,
-        h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, b));
-    };
+  const abas = {
+    tarefas: () => [
+      h('div', { class: 'barra-da-tela' },
+        tarefas.length ? seletor('Ver tarefas em', [['lista', 'Lista'], ['quadro', 'Quadro']], f.tarefasEm, (tarefasEm) => mudar({ tarefasEm })) : null,
+        p.tipo === 'social' ? h('div', { class: 'botoes fim' },
+          h('button', { class: 'botao secundario', onclick: () => montarMes(p, d.hoje) }, icone('relogio'), 'Montar o mês'),
+          h('button', { class: 'botao secundario', onclick: () => colarConteudo(p) }, icone('documento'), 'Colar conteúdo')) : null),
+      !tarefas.length ? nada('parado', 'Nenhuma tarefa ainda.', p.tipo === 'social' ? 'Crie a primeira, monte o mês ou cole uma pauta pronta.' : 'Crie a primeira: o que precisa ser feito e para quando.', h('button', { class: 'botao', onclick: nova }, icone('mais'), 'Nova tarefa'))
+        : f.tarefasEm === 'quadro' ? quadroDeTarefas(p, d, tarefas) : emLista(tarefas),
+    ],
+    cliente: () => abaDoCliente(d, p, envios, comCliente, comCliente.length ? emLista(comCliente) : null),
+    briefing: () => secaoBriefingsDoProjeto(p, d.roteirosDeBriefing || []),
+    referencias: () => referenciasDoProjeto(p),
+    arquivos: () => arquivosDoProjeto(p),
+    historico: () => historicoDoProjeto(p),
+  };
+  const esperandoCliente = envios.reduce((s, e) => s + (e.noAr ? e.aguardando : 0), 0);
+  const nomes = [['tarefas', 'Tarefas', a.total], ['cliente', 'Cliente', esperandoCliente], ['briefing', 'Briefing', (p.briefings || []).length], ['referencias', 'Referências', (p.referencias || []).length], ['arquivos', 'Arquivos', (p.documentos || []).length], ['historico', 'Histórico', 0]];
 
-    const jaFeitos = (p.documentos || []).slice().reverse().map((x) => {
-      const abrir_ = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), x.drive ? 'Abrir no Drive' : 'Abrir o arquivo');
-      abrir_.addEventListener('click', () =>
-        executar(abrir_, () => (x.drive ? chamar('abrirLink', { url: x.drive }) : chamar('abrirArquivo', { caminho: x.arquivo })), null));
-      return h('li', {}, h('strong', {}, x.titulo), h('small', {}, `${quando(x.em)}${x.drive ? ' · no Drive' : ' · só neste computador'}`),
-        h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, abrir_));
-    });
+  const tela = h('div', { class: 'tela' });
+  const desenhar = () => tela.replaceChildren(...[
+    cabeca(p.nome, p.cliente, [
+      h('button', { class: 'botao secundario', onclick: () => maisAcoes(p, d) }, 'Mais ações'),
+      h('button', { class: `botao ${aEntregar || concluido ? 'secundario' : 'chamar'}`, onclick: nova }, icone('mais'), 'Nova tarefa'),
+    ], h('button', { class: 'icone de-voltar', title: 'Voltar para Projetos', 'aria-label': 'Voltar para Projetos', onclick: () => { f.aberto = null; void irPara('projetos'); } }, icone('voltar'))),
+    h('div', { class: 'resumo-do-projeto' },
+      arteDoProjeto(p) ? miniDoProjeto(p) : null,
+      h('div', {}, situacaoDoProjeto(p), atrasoDoProjeto(p)),
+      h('dl', {}, [
+        ['Entrega', p.prazo ? diaEMes(p.prazo) : 'sem prazo', a.atrasado],
+        ['Prontas', `${a.prontas} de ${a.total}`],
+        ['Tipo', (d.tipos.find((x) => x.id === p.tipo) || { rotulo: p.tipo }).rotulo],
+      ].map(([rotulo, valor, atrasado]) => h('div', {}, h('dt', {}, rotulo), h('dd', { class: atrasado ? 'perigo-texto' : '' }, valor)))),
+      passo ? h('div', { class: 'fim' }, passo) : null),
+    faixaDoBriefing,
+    h('div', { class: 'abas-tela' }, nomes.map(([id, rotulo, n]) => h('button', { 'aria-current': f.aba === id ? 'true' : null, dados: { foco: `aba-${id}` }, onclick: () => mudar({ aba: id }) }, rotulo, n ? h('b', {}, String(n)) : null))),
+    ...[].concat(abas[f.aba]()),
+  ].filter(Boolean));
+  const mudar = (campos) => mantendoFoco(tela, () => { Object.assign(f, campos); desenhar(); });
+  if (!abas[f.aba]) f.aba = 'tarefas';
+  desenhar();
+  return tela;
+}
 
-    const naPasta = h('div', {});
-    const buscar = h('button', { class: 'botao pequeno secundario' }, icone('refazer'), 'Ver o que está no Drive');
-    buscar.addEventListener('click', () =>
-      executar(buscar, () => chamar('driveArquivos', { clienteId: p.clienteId, marcaId: p.marcaId }), (r) => `${r.reduce((n, x) => n + x.arquivos.length, 0)} arquivos`)
-        .then((r) => {
-          if (!r) return;
-          naPasta.replaceChildren(...r.map((grupo) => {
-            const abrirPasta = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), grupo.nome);
-            abrirPasta.addEventListener('click', () => grupo.url && chamar('abrirLink', { url: grupo.url }));
-            return h('div', { style: { 'margin-bottom': '10px' } },
-              h('div', { class: 'botoes' }, abrirPasta),
-              grupo.arquivos.length
-                ? h('ul', { class: 'historico' }, grupo.arquivos.map((a) => {
-                    const ab = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir');
-                    ab.addEventListener('click', () => a.link && chamar('abrirLink', { url: a.link }));
-                    return h('li', {}, h('strong', {}, a.nome), h('small', {}, a.pasta ? 'pasta' : dataCurta(String(a.em || '').slice(0, 10))), h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, ab));
-                  }))
-                : h('p', { class: 'dica' }, grupo.erro ? 'Pasta ainda não criada.' : 'Vazia.'));
-          }));
-        }));
+/** O que está com o cliente e cada link que ele recebeu. */
+function abaDoCliente(d, p, envios, comCliente, lista) {
+  const linha = (e) => {
+    const abrir = e.noAr ? h('button', { class: 'botao pequeno secundario' }, 'Abrir') : null;
+    if (abrir) abrir.addEventListener('click', () => chamar('abrirLink', { url: e.publicacao.url }));
+    const copiar = e.noAr ? h('button', { class: 'botao pequeno secundario' }, 'Copiar link') : null;
+    if (copiar) copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: e.publicacao.url }), 'Link copiado'));
+    const espera = e.pecas.map((x) => x.espera).find((x) => x && !x.respondido);
+    const total = e.pecas.length;
+    const estado = !e.noAr ? situacao('fila', 'Fora do ar')
+      : e.aguardando ? situacao('cliente', total === 1 ? 'Esperando resposta' : `${e.aguardando} de ${total} esperando`)
+        : e.pedindoAlteracao ? situacao('atrasada', `${plural(e.pedindoAlteracao, 'pediu', 'pediram')} mudança`)
+          : situacao('pronta', total === 1 ? 'Aprovada' : `${e.aprovadas} de ${total} aprovadas`);
+    return h('li', { class: 'linha envio' },
+      h('div', { class: 'estica' }, h('strong', {}, e.pecas.map((x) => x.titulo).join(', ')),
+        h('small', {}, [e.noAr ? `no ar desde ${diaEMes(String(e.publicacao.publicadaEm).slice(0, 10))}` : 'não foi mandado', espera ? `esperando há ${espera.texto}` : ''].filter(Boolean).join(', '))),
+      estado,
+      h('div', { class: 'botoes' }, abrir, copiar,
+        // Com o link no ar o núcleo recusa: o cliente tem esse endereço na mão.
+        e.noAr ? null : botaoApagar('este envio', 'aprovacaoApagar', { id: e.id }, recarregar,
+          { soIcone: true, pergunta: 'Apagar este envio? As artes continuam no projeto.' })));
+  };
+  return [
+    grupo('Com o cliente', lista || h('p', { class: 'dica' }, 'Nada esperando resposta.'), { conta: comCliente.length || null, fim: comCliente.length || envios.some((e) => e.noAr && e.aguardando) ? botaoTrazerRespostas('botao pequeno secundario') : null }),
+    grupo('Links mandados', envios.length ? h('ul', { class: 'linhas' }, envios.map(linha)) : h('p', { class: 'dica' }, 'Nada foi mandado para aprovação ainda. Guarde a arte numa tarefa e o botão de mandar aparece no alto.'), { conta: envios.length || null }),
+    envios.length && d.esperaMedia ? h('p', { class: 'dica' }, `Os clientes costumam responder em ${d.esperaMedia.texto}.`) : null,
+  ];
+}
 
-    abrirGaveta({
-      rotulo: p.nome,
-      titulo: 'Documentos',
-      subtitulo: 'O que o app monta a partir do que já está na base',
-      miolo: [
-        h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Gerar'),
-          h('ul', { class: 'historico' }, Object.entries(d2.tipos).map(([tipo, def]) => linhaTipo(tipo, def)))),
-        jaFeitos.length ? h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Já gerados'), h('ul', { class: 'historico' }, jaFeitos)) : null,
-        h('section', { class: 'secao-gaveta', style: { '--i': 2 } }, h('h3', {}, 'Na pasta do cliente'),
-          h('p', { class: 'dica' }, 'O que já está no Drive, sem sair daqui. O app não copia nada: só mostra e abre.'),
-          h('div', { class: 'botoes' }, buscar), naPasta),
-      ].filter(Boolean),
-    });
+/** Os documentos gerados e o que está na pasta do cliente no Drive. */
+function arquivosDoProjeto(p) {
+  const feitos = (p.documentos || []).slice().reverse().map((x) => {
+    const abrir = h('button', { class: 'botao pequeno secundario' }, x.drive ? 'Abrir no Drive' : 'Abrir');
+    abrir.addEventListener('click', () => executar(abrir, () => (x.drive ? chamar('abrirLink', { url: x.drive }) : chamar('abrirArquivo', { caminho: x.arquivo })), null));
+    return [h('div', { class: 'estica' }, h('strong', {}, x.titulo), h('small', {}, [diaEMes(String(x.em).slice(0, 10)), x.drive ? 'no Drive' : 'só neste computador'].join(', '))), abrir];
   });
 
-  return h('div', { class: 'tela', style: { 'max-width': 'none' } },
-    cabeca(p.nome, `${p.cliente} · ${a.prontas} de ${a.total} prontas${p.prazo ? ` · prazo ${dataCurta(p.prazo)}` : ''}${a.atrasadas ? ` · ${a.atrasadas} atrasada(s)` : ''}`,
-      [voltar, p.tipo === 'social' ? calendario : null, p.tipo === 'social' ? colar : null, prontasParaEnviar.length ? enviar : null, a.comCliente ? trazer : null, perguntarProjeto, docs, pasta, configurar, concluir, nova].filter(Boolean)),
-    tarja,
-    secaoBriefingsDoProjeto(p, d.roteirosDeBriefing || []),
-    h('div', { class: 'botoes', style: { 'margin-bottom': '12px' } },
-      p.demandas.length > 12 ? limpar : null,
-      botaoApagar('este projeto', 'projetoApagar', { id: p.id }, () => { filtroProjetos.aberto = null; return irPara('projetos'); },
-        { pergunta: `Apagar o projeto "${p.nome}"? As demandas, os comentários e os arquivos ligados a ele somem da base.` })),
-    enviosDoProjeto(d, p),
-    referenciasDoProjeto(p),
-    h('div', { class: 'quadro' }, d.etapas.map(coluna)),
-    h('p', { class: 'dica', style: { 'margin-top': '10px' } }, 'Arraste a demanda para mudar de etapa. Clique para ver comentários, arquivos e prazo.'));
+  const naPasta = h('div', {}, h('p', { class: 'dica' }, 'O app só mostra e abre. Os arquivos continuam no Drive.'));
+  const buscar = h('button', { class: 'botao pequeno secundario' }, icone('refazer'), 'Ver o que está no Drive');
+  buscar.addEventListener('click', () =>
+    executar(buscar, () => chamar('driveArquivos', { clienteId: p.clienteId, marcaId: p.marcaId }), (r) => plural(r.reduce((n, x) => n + x.arquivos.length, 0), 'arquivo', 'arquivos'))
+      .then((r) => {
+        if (!r) return;
+        naPasta.replaceChildren(...r.map((g) => grupo(g.nome,
+          g.arquivos.length
+            ? emLinhas(g.arquivos.map((x) => [
+                h('div', { class: 'estica' }, h('strong', {}, x.nome), h('small', {}, x.pasta ? 'pasta' : dataCurta(String(x.em || '').slice(0, 10)))),
+                x.link ? h('button', { class: 'botao pequeno secundario', onclick: () => chamar('abrirLink', { url: x.link }) }, 'Abrir') : null]))
+            : h('p', { class: 'dica' }, g.erro ? 'Pasta ainda não criada.' : 'Vazia.'),
+          { fim: g.url ? h('button', { class: 'link-suave', onclick: () => chamar('abrirLink', { url: g.url }) }, 'Abrir a pasta') : null })));
+      }));
+  const pasta = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), p.drive && p.drive.url ? 'Abrir a pasta' : 'Criar a pasta');
+  pasta.addEventListener('click', () => pastaDoProjeto(p, pasta));
+
+  return [
+    grupo('Documentos', feitos.length ? emLinhas(feitos) : h('p', { class: 'dica' }, 'Nenhum documento gerado. Entrega, relatório, recibo e resumo saem do que já está cadastrado.'),
+      { conta: feitos.length || null, fim: h('button', { class: 'botao pequeno secundario', onclick: () => gerarDocumentoDe(p) }, 'Gerar documento') }),
+    grupo('Pasta no Drive', naPasta, { fim: h('span', { class: 'botoes' }, pasta, buscar) }),
+  ];
+}
+
+/** O que aconteceu no projeto e nas tarefas dele, do mais novo para o mais velho. */
+function historicoDoProjeto(p) {
+  const eventos = [
+    ...(p.historico || []).map((x) => ({ em: String(x.em || ''), texto: maiuscula(emTarefas(x.texto)) })),
+    // "criada" e "editada" não contam história aqui; ficam na ficha da tarefa.
+    ...p.demandas.flatMap((t) => (t.historico || []).filter((x) => !/^(criada|editada)/.test(x.texto)).map((x) => ({ em: String(x.em || ''), texto: t.titulo, sub: x.texto }))),
+  ].sort((a, b) => b.em.localeCompare(a.em));
+  const A_VISTA = 30;
+  const caixa = h('div', {});
+  const desenhar = (quantos) => caixa.replaceChildren(...[
+    emLinhas(eventos.slice(0, quantos).map((x) => [h('span', { class: 'data' }, x.em ? diaEMes(x.em.slice(0, 10)) : ''), h('div', { class: 'estica' }, x.texto, x.sub ? h('small', {}, x.sub) : null)])),
+    eventos.length > quantos ? h('button', { class: 'link-suave', onclick: () => desenhar(eventos.length) }, `Mostrar mais ${eventos.length - quantos}`) : null,
+  ].filter(Boolean));
+  desenhar(A_VISTA);
+  return [
+    p.observacao ? grupo('Observação', h('p', { class: 'resposta-texto' }, p.observacao)) : null,
+    grupo('Como andou', eventos.length ? caixa : h('p', { class: 'dica' }, 'Nada registrado ainda.')),
+  ];
 }
 
 /**
@@ -2675,22 +3050,17 @@ function revisarPeca(projeto, peca, textoCru) {
   const prazo = h('input', { type: 'date', value: peca.prazo || '' });
   const descricao = h('textarea', { rows: 8 }, peca.descricao);
 
-  const marcados = new Set(peca.formatos);
-  const caixas = Object.entries(FORMATOS).map(([v, rot]) => {
-    const caixa = h('input', { type: 'checkbox', checked: marcados.has(v) });
-    caixa.addEventListener('change', () => (caixa.checked ? marcados.add(v) : marcados.delete(v)));
-    return h('label', { class: 'escolha' }, caixa, h('div', { class: 'texto' }, h('strong', {}, rot)));
-  });
+  const formatos = campoFormatos(peca.formatos);
 
-  const cadastrar = h('button', { class: 'botao chamar' }, icone('check'), 'Cadastrar a demanda');
+  const cadastrar = h('button', { class: 'botao chamar' }, icone('check'), 'Cadastrar a tarefa');
   cadastrar.addEventListener('click', () =>
     executar(cadastrar, () => chamar('projetoDemanda', {
       id: projeto.id,
       titulo: titulo.value,
       prazo: prazo.value || null,
-      formatos: [...marcados],
+      formatos: formatos.ler(),
       descricao: descricao.value,
-    }), 'Demanda cadastrada').then((r) => r && (fecharGaveta(), recarregar())));
+    }), 'Tarefa cadastrada').then((r) => r && (fecharGaveta(), recarregar())));
 
   const comoPauta = h('button', { class: 'botao pequeno secundario' }, 'São várias peças? Ver como pauta');
   comoPauta.addEventListener('click', async () => {
@@ -2699,18 +3069,14 @@ function revisarPeca(projeto, peca, textoCru) {
   });
 
   abrirGaveta({
-    rotulo: 'Nova peça',
+    rotulo: projeto.nome,
     titulo: 'Confira antes de cadastrar',
-    subtitulo: `${peca.linhas} linhas de conteúdo${peca.prazo ? ' · achei uma data no texto' : ' · nenhuma data no texto'}`,
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'A peça'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Título', titulo), h('label', { class: 'campo' }, 'Para quando', prazo)),
-          h('div', { class: 'campo', style: { 'margin-top': '10px' } }, 'O que é (pode marcar mais de um)', h('div', { class: 'opcoes-marcar' }, caixas)))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Conteúdo'),
-        h('div', { class: 'caixa' }, h('label', { class: 'campo' }, 'Fica na descrição da peça', descricao))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 2 } }, h('div', { class: 'botoes' }, comoPauta)),
-    ],
+    subtitulo: `${plural(peca.linhas, 'linha', 'linhas')} de conteúdo, ${peca.prazo ? 'com uma data no texto' : 'sem data no texto'}.`,
+    miolo: h('div', { class: 'formulario' },
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Título', titulo), h('label', { class: 'campo' }, 'Para quando', prazo)),
+      h('div', { class: 'campo' }, 'Formato (pode marcar mais de um)', formatos.el),
+      h('label', { class: 'campo' }, 'Conteúdo, que fica na descrição', descricao),
+      h('div', { class: 'botoes' }, comoPauta)),
     pe: cadastrar,
   });
 }
@@ -2726,9 +3092,9 @@ function conferirPauta(projeto, lido) {
       subtitulo: 'Nenhuma linha tem data nem começa por um formato',
       miolo: [
         h('section', { class: 'secao-gaveta', style: { '--i': 0 } },
-          h('p', { class: 'dica' }, 'Sem data e sem formato no começo da linha, não dá para saber onde uma peça termina e a outra começa — e o roteiro inteiro viraria dezenas de tarefas.'),
-          h('p', { class: 'dica' }, 'Crie a peça pelo botão "Nova demanda" e cole este texto na descrição dela. Ou acrescente a data no começo de cada linha que for uma peça.'),
-          h('div', { class: 'caixa', style: { 'max-height': '260px', overflow: 'auto' } }, h('pre', { style: { margin: 0, 'white-space': 'pre-wrap', 'font-size': '12.5px' } }, lido.soltas))),
+          h('p', { class: 'dica' }, 'Sem data e sem formato no começo da linha, não dá para saber onde uma peça termina e a outra começa. O roteiro inteiro viraria dezenas de tarefas.'),
+          h('p', { class: 'dica' }, 'Volte e cadastre como uma tarefa só. Ou ponha a data no começo de cada linha que for uma peça.'),
+          h('div', { class: 'caixa', style: { 'max-height': '260px', overflow: 'auto' } }, h('p', { class: 'resposta-texto' }, lido.soltas))),
       ],
     });
   }
@@ -2743,7 +3109,7 @@ function conferirPauta(projeto, lido) {
       h('div', { class: 'texto' },
         h('strong', {}, item.titulo || '(sem título)'),
         h('span', {}, [item.prazo ? dataCurta(item.prazo) : 'sem data', item.formatos.map((x) => FORMATOS[x]).join(' + ') || 'sem formato'].join(' · ')),
-        item.descricao ? h('small', { class: 'dica', style: { display: 'block', margin: '4px 0 0' } }, `+ ${item.descricao.split('\n').length} linhas de conteúdo`) : null));
+        item.descricao ? h('small', { class: 'dica', style: { display: 'block', margin: '4px 0 0' } }, `e mais ${plural(item.descricao.split('\n').length, 'linha', 'linhas')} de conteúdo`) : null));
   });
 
   const cadastrar = h('button', { class: 'botao chamar' }, icone('check'), 'Cadastrar as peças marcadas');
@@ -2755,7 +3121,7 @@ function conferirPauta(projeto, lido) {
   abrirGaveta({
     rotulo: 'Pauta',
     titulo: `${lido.itens.length} ${lido.itens.length === 1 ? 'peça' : 'peças'}`,
-    subtitulo: [lido.semData ? `${lido.semData} sem data` : '', lido.semFormato ? `${lido.semFormato} sem formato` : ''].filter(Boolean).join(' · ') || 'tudo com data e formato',
+    subtitulo: [lido.semData ? `${lido.semData} sem data` : '', lido.semFormato ? `${lido.semFormato} sem formato` : ''].filter(Boolean).join(' · ') || 'Tudo com data e formato',
     miolo: [
       h('section', { class: 'secao-gaveta', style: { '--i': 0 } },
         h('p', { class: 'dica' }, 'Desmarque o que não for peça. O conteúdo que veio junto fica na descrição de cada uma.'),
@@ -2767,42 +3133,6 @@ function conferirPauta(projeto, lido) {
     ],
     pe: cadastrar,
   });
-}
-
-/**
- * O que está com o cliente agora — e só isso.
- */
-function enviosDoProjeto(d, projeto) {
-  const meus = (d.envios || []).filter((e) => e.projetoId === projeto.id);
-  const esperando = meus.filter((e) => e.noAr && e.aguardando > 0);
-  const respondidos = meus.filter((e) => e.aguardando === 0);
-  if (!esperando.length && !respondidos.length) return null;
-
-  const linhaDoEnvio = (e) => {
-    const abrir = e.noAr ? h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir o link') : null;
-    if (abrir) abrir.addEventListener('click', () => chamar('abrirLink', { url: e.publicacao.url }));
-    const copiar = e.noAr ? h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Copiar link') : null;
-    if (copiar) copiar.addEventListener('click', () => executar(copiar, () => chamar('copiar', { texto: e.publicacao.url }), 'Link copiado'));
-    const espera = e.pecas.map((p) => p.espera).find((x) => x && !x.respondido);
-    return h('li', {},
-      h('strong', {}, `${e.aguardando} de ${e.pecas.length} esperando`),
-      h('small', {}, [e.noAr ? `no ar desde ${quando(e.publicacao.publicadaEm)}` : 'ainda não enviado', espera ? `há ${espera.texto}` : ''].filter(Boolean).join(' · ')),
-      h('div', { class: 'botoes', style: { 'margin-top': '6px' } }, abrir, copiar,
-        botaoApagar('este envio', 'aprovacaoApagar', { id: e.id }, recarregar,
-          { pergunta: 'Apagar este envio de aprovação? As artes continuam no projeto; some o link e o que o cliente respondeu nele.' })));
-  };
-
-  if (!esperando.length) {
-    // Tudo respondido: uma linha, sem cartão. O que interessa agora está no quadro.
-    const total = respondidos.reduce((s, e) => s + e.aprovadas, 0);
-    return h('p', { class: 'dica', style: { 'margin-bottom': '14px' } },
-      `${total} ${total === 1 ? 'peça já voltou aprovada' : 'peças já voltaram aprovadas'} do cliente${d.esperaMedia ? ` · ele costuma responder em ${d.esperaMedia.texto}` : ''}.`);
-  }
-
-  return h('section', { class: 'cartao', style: { '--i': 0, 'margin-bottom': '16px' } },
-    h('h2', {}, 'Esperando o cliente'),
-    h('ul', { class: 'historico' }, esperando.map(linhaDoEnvio)),
-    d.esperaMedia ? h('p', { class: 'dica' }, `Ele costuma responder em ${d.esperaMedia.texto} (${d.esperaMedia.rodadas} ${d.esperaMedia.rodadas === 1 ? 'rodada' : 'rodadas'}).`) : null);
 }
 
 function botaoCriarInstagram(d, classe = 'botao secundario') {
@@ -3012,32 +3342,33 @@ async function abrirPost(projetoId, demandaId) {
   });
 }
 
+/** O campo de data avisa a cada tecla; só vale quando a pessoa para. `gravar` devolve `undefined` se não deu. */
+function gravarQuandoParar(campo, gravar, depois) {
+  let espera = null;
+  let gravado = campo.value;
+  campo.addEventListener('change', () => {
+    clearTimeout(espera);
+    espera = setTimeout(() => {
+      if (campo.value === gravado) return;
+      const antes = gravado;
+      gravado = campo.value;
+      gravar(campo.value).then((r) => { if (r === undefined) gravado = antes; else depois(); });
+    }, 500);
+  });
+}
+
 /** Dia, hora, artes e a legenda de cada rede. É a gaveta do post e uma seção da ficha da tarefa. */
 function secaoPostar(projetoId, dem, { comDia = false } = {}) {
   const caixa = h('section', { class: 'secao-gaveta postar' });
   /** O que foi digitado e ainda não foi salvo: marcar uma rede não pode apagar a legenda da outra. */
   const digitado = {};
   const noCalendario = () => { if (telaAtual === 'calendario') recarregar(); };
-  // O campo de data avisa a cada tecla; só vale quando a pessoa para.
-  const quandoParar = (campo, gravar) => {
-    let espera = null;
-    let gravado = campo.value;
-    campo.addEventListener('change', () => {
-      clearTimeout(espera);
-      espera = setTimeout(() => {
-        if (campo.value === gravado) return;
-        const antes = gravado;
-        gravado = campo.value;
-        gravar(campo.value).then((r) => { if (r === undefined) gravado = antes; else noCalendario(); });
-      }, 500);
-    });
-  };
   const desenhar = () => chamar('calendarioPost', { id: dem.id }).then((post) => {
     if (!post) return;
     const hora = h('input', { type: 'time', value: post.hora });
-    quandoParar(hora, (v) => executar(null, () => chamar('calendarioHora', { id: dem.id, hora: v }), `Às ${v}`));
+    gravarQuandoParar(hora, (v) => executar(null, () => chamar('calendarioHora', { id: dem.id, hora: v }), `Às ${v}`), noCalendario);
     const dia = comDia ? h('input', { type: 'date', value: post.dia || '', min: '2000-01-01' }) : null;
-    if (dia) quandoParar(dia, async (v) => (v && v < '2000' ? undefined : executar(null, () => chamar('calendarioMover', { id: dem.id, dia: v || null }), v ? `Para ${diaEMes(v)}` : 'Sem data')));
+    if (dia) gravarQuandoParar(dia, async (v) => (v && v < '2000' ? undefined : executar(null, () => chamar('calendarioMover', { id: dem.id, dia: v || null }), v ? `Para ${diaEMes(v)}` : 'Sem data')), noCalendario);
     const porRede = post.redes.map((rede) => {
       const nome = REDES_DO_POST[rede] || rede;
       const texto = h('textarea', { rows: 5, placeholder: `A legenda do ${nome}` }, post.legendas[rede] || '');
@@ -3073,7 +3404,6 @@ function secaoPostar(projetoId, dem, { comDia = false } = {}) {
     const artesDaPeca = n ? h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir no Drive') : null;
     if (artesDaPeca) artesDaPeca.addEventListener('click', () => chamar('abrirLink', { url: dem.artes.link }));
     caixa.replaceChildren(...[
-      comDia ? null : h('h3', {}, 'Postar'),
       h('div', { class: 'linha-campos' }, dia ? h('label', { class: 'campo' }, 'Dia', dia) : null, h('label', { class: 'campo' }, 'Hora', hora)),
       artesDaPeca ? h('div', { class: 'artes-do-post' }, h('span', {}, h('strong', {}, `${n} ${n === 1 ? 'arte pronta' : 'artes prontas'}`), h('small', { class: 'sub' }, 'Do Biel')), artesDaPeca) : null,
       ...porRede,
@@ -3084,250 +3414,240 @@ function secaoPostar(projetoId, dem, { comDia = false } = {}) {
   return caixa;
 }
 
-/** A ficha da demanda: o que é, para quando, o que o cliente falou e o que já foi entregue. */
-async function abrirDemanda(projetoId, demandaId) {
+/**
+ * A ficha da tarefa: etapa, prazo e quem faz mudam na hora; o próximo passo vem logo abaixo; o resto
+ * fica recolhido, com a conta do que há dentro. Depois de cada ação ela se redesenha no lugar.
+ */
+async function abrirDemanda(projetoId, demandaId, { seAberta = false } = {}) {
+  const chave = `tarefa|${projetoId}|${demandaId}`;
   const d = await chamar('projetos', { status: null });
+  // Quem fechou a ficha enquanto a ação rodava não a quer de volta.
+  if (seAberta && !fichaAberta(chave)) return;
   const p = d.lista.find((x) => x.id === projetoId);
-  const dem = p && p.demandas.find((x) => x.id === demandaId);
+  const dem = p && tarefasDe(p, d.hoje).find((x) => x.id === demandaId);
   if (!dem) return;
+  const ehSocial = p.tipo === 'social';
+  const versoes = dem.versoes || [];
+  const comentarios = dem.comentarios || [];
+  const arquivos = dem.arquivos || [];
 
+  // ── os três campos do alto
+  const etapa = seletorDeEtapa(d, dem, () => atualizar());
+  etapa.dataset.foco = 'etapa';
+  const prazo = h('input', { type: 'date', value: dem.prazo || '', min: '2000-01-01', dados: { foco: 'prazo' } });
+  gravarQuandoParar(prazo, (v) => (v && v < '2000' ? Promise.resolve(undefined)
+    : executar(null, () => chamar('projetoEditarDemanda', { id: projetoId, demandaId, campos: { prazo: v || null } }), v ? `Prazo: ${diaEMes(v)}` : 'Sem prazo')), () => atualizar());
+  const quem = campoQuemFaz(d, dem, (novo) => {
+    const pessoa = novo.designerId ? d.equipe.find((x) => x.id === novo.designerId).nome : novo.responsavel || 'você';
+    return executar(null, () => gravarQuemFaz(projetoId, demandaId, novo, dem.designerId), `Agora é com ${pessoa}`).then(() => atualizar());
+  });
+
+  // ── texto e detalhes
   const titulo = h('input', { type: 'text', value: dem.titulo });
-  const linhasDaDescricao = String(dem.descricao || '').split('\n').length;
-  const descricao = h('textarea', { rows: Math.min(18, Math.max(3, linhasDaDescricao + 1)), placeholder: 'o que precisa ter nessa peça' }, dem.descricao);
-  const responsavel = h('input', { type: 'text', value: dem.responsavel, placeholder: `quem faz (em branco: ${responsavelPadrao()})` });
-  const textoArte = h('textarea', { rows: Math.min(14, Math.max(3, String(dem.textoArte || '').split('\n').length + 1)), placeholder: 'Card 1: o texto do primeiro card\nCard 2: …' }, dem.textoArte || '');
-  const marcadosFormato = new Set(dem.formatos || []);
-  const caixasFormato = Object.entries(FORMATOS).map(([v, rot]) => {
-    const caixa = h('input', { type: 'checkbox', checked: marcadosFormato.has(v) });
-    caixa.addEventListener('change', () => (caixa.checked ? marcadosFormato.add(v) : marcadosFormato.delete(v)));
-    return h('label', { class: 'escolha' }, caixa, h('div', { class: 'texto' }, h('strong', {}, rot)));
-  });
-  const prioridade = h('select', {}, d.prioridades.map((x) => h('option', { value: x, selected: x === dem.prioridade }, x)));
-  const prazo = h('input', { type: 'date', value: dem.prazo || '' });
-  const caixaDosFormatos = h('div', { class: 'opcoes-marcar' }, caixasFormato);
+  const linhasDe = (t) => String(t || '').split('\n').length + 1;
+  const descricao = h('textarea', { rows: Math.min(18, Math.max(3, linhasDe(dem.descricao))), placeholder: 'O que precisa ter nesta tarefa' }, dem.descricao);
+  const textoArte = h('textarea', { rows: Math.min(14, Math.max(3, linhasDe(dem.textoArte))), placeholder: 'Card 1: o texto do primeiro card\nCard 2: …' }, dem.textoArte || '');
+  const formatos = campoFormatos(dem.formatos || []);
+  const prioridade = h('select', {}, d.prioridades.map((x) => h('option', { value: x, selected: x === (dem.prioridade || 'normal') }, maiuscula(x))));
+  const custoSalvo = dem.custo === null || dem.custo === undefined ? '' : String(dem.custo).replace('.', ',');
+  const custo = h('input', { type: 'text', inputmode: 'decimal', value: custoSalvo, placeholder: 'R$' });
+  const rascunho = ligarRascunho(`demanda:${projetoId}:${demandaId}`, { titulo, descricao, textoArte, prioridade, custo, formatos }, { mudamPorFora: ['custo'] });
 
-  const rascunho = ligarRascunho(`demanda:${projetoId}:${demandaId}`, {
-    titulo,
-    descricao,
-    textoArte,
-    responsavel,
-    prioridade,
-    prazo,
-    formatos: {
-      el: caixaDosFormatos,
-      ler: () => [...marcadosFormato],
-      aplicar: (lista) => {
-        marcadosFormato.clear();
-        for (const f of lista) marcadosFormato.add(f);
-        for (const caixa of caixaDosFormatos.querySelectorAll('input')) {
-          const rotulo = caixa.parentElement.textContent.trim();
-          const valor = Object.entries(FORMATOS).find(([, r]) => r === rotulo);
-          caixa.checked = Boolean(valor && marcadosFormato.has(valor[0]));
-        }
-      },
-    },
-  });
-
-  const salvar = h('button', { class: 'botao' }, 'Salvar');
-  salvar.addEventListener('click', () =>
-    executar(salvar, () => chamar('projetoEditarDemanda', { id: projetoId, demandaId, campos: { titulo: titulo.value, descricao: descricao.value, ...(p.tipo === 'social' ? { textoArte: textoArte.value } : {}), responsavel: responsavel.value, prioridade: prioridade.value, prazo: prazo.value || null, formatos: [...marcadosFormato] } }), 'Demanda salva').then((r) => r && (rascunho.limpar(), fecharGaveta(), recarregar())));
-
-  const apagar = botaoApagar('Apagar', 'projetoApagarDemanda', { id: projetoId, demandaId }, () => { rascunho.limpar(); fecharGaveta(); return recarregar(); },
-    { pergunta: `Apagar "${dem.titulo}"? O histórico dela vai junto.` });
-
-  const comentario = h('input', { type: 'text', placeholder: 'o que o cliente falou, o que falta…' });
-  const comentar = h('button', { class: 'botao' }, icone('chat'), 'Comentar');
-  comentar.addEventListener('click', () =>
-    executar(comentar, () => chamar('projetoComentar', { id: projetoId, demandaId, texto: comentario.value }), 'Comentário salvo').then((r) => r && (fecharGaveta(), recarregar())));
-
-  const nomeArquivo = h('input', { type: 'text', placeholder: 'logo-v2.png' });
-  const linkArquivo = h('input', { type: 'text', placeholder: 'link do Drive (opcional)' });
-  const anexar = h('button', { class: 'botao secundario' }, 'Guardar arquivo');
-  anexar.addEventListener('click', () =>
-    executar(anexar, () => chamar('projetoArquivo', { id: projetoId, demandaId, nome: nomeArquivo.value, link: linkArquivo.value }), 'Arquivo guardado').then((r) => r && (fecharGaveta(), recarregar())));
-
-  const mover = d.etapas.filter((e) => e !== dem.etapa).map((etapa) => {
-    const b = h('button', { class: 'botao pequeno secundario' }, d.rotulos[etapa]);
-    b.addEventListener('click', () => executar(b, () => chamar('projetoMover', { id: projetoId, demandaId, etapa }), d.rotulos[etapa]).then((r) => r && (fecharGaveta(), recarregar())));
+  /** Redesenha a ficha, se ela ainda estiver aberta, e a tela atrás dela. */
+  const atualizar = () => {
+    rascunho.agora();
+    if (fichaAberta(chave)) void abrirDemanda(projetoId, demandaId, { seAberta: true });
+    return recarregar();
+  };
+  const fazer = (botao, fn, sucesso) => executar(botao, fn, sucesso).then((r) => { if (r !== undefined) return atualizar(); });
+  const botaoDe = (rotulo, nomeIcone, classe, aoClicar) => {
+    const b = h('button', { class: `botao ${classe}` }, nomeIcone ? icone(nomeIcone) : null, rotulo);
+    b.addEventListener('click', () => aoClicar(b));
     return b;
-  });
+  };
 
-  // Delegação (item 7): quem faz, quanto custa — e a revisão interna, que é o caminho
-  // obrigatório de volta ao cliente quando a demanda é de outra pessoa.
-  const quem = h('select', {},
-    h('option', { value: '' }, 'Você'),
-    ...d.equipe.filter((x) => x.ativo || x.id === dem.designerId).map((x) => h('option', { value: x.id, selected: x.id === dem.designerId }, `${x.nome}${x.lotado ? ' (lotado)' : ''}`)));
-  const custo = h('input', { type: 'text', inputmode: 'decimal', value: dem.custo === null || dem.custo === undefined ? '' : String(dem.custo), placeholder: 'quanto você paga' });
-  const atribuir = h('button', { class: 'botao' }, 'Salvar responsável');
-  atribuir.addEventListener('click', () =>
-    executar(atribuir, () => chamar('projetoAtribuir', { id: projetoId, demandaId, designerId: quem.value || null, custo: custo.value.trim() === '' ? null : custo.value.trim() }), 'Responsável salvo').then((r) => r !== undefined && (fecharGaveta(), recarregar())));
+  const salvar = botaoDe('Salvar', 'check', '', (b) =>
+    executar(b, async () => {
+      const campos = { titulo: titulo.value, descricao: descricao.value, ...(ehSocial ? { textoArte: textoArte.value } : {}), prioridade: prioridade.value, formatos: formatos.ler() };
+      await chamar('projetoEditarDemanda', { id: projetoId, demandaId, campos });
+      const novo = custo.value.trim();
+      if (novo !== custoSalvo) await gravarQuemFaz(projetoId, demandaId, { designerId: dem.designerId || null, responsavel: dem.responsavel || '' }, dem.designerId, novo === '' ? null : novo);
+      rascunho.limpar();
+      return true;
+    }, 'Tarefa salva').then((r) => r && atualizar()));
 
-  const mandar = dem.designerId ? h('button', { class: 'botao secundario' }, icone('chat'), 'Mandar para o designer') : null;
+  // ── o próximo passo
+  const mover = (para) => (b) => fazer(b, () => chamar('projetoMover', { id: projetoId, demandaId, etapa: para }), `${dem.titulo}: ${d.rotulos[para]}`);
+  const subirArte = async (b) => {
+    const mudou = await perguntar({ titulo: versoes.length ? 'Nova versão com a arte' : 'Subir a arte', rotulo: versoes.length ? 'O que mudou (opcional)' : 'Um recado sobre a arte (opcional)', permitirVazio: true, confirmar: 'Escolher as imagens', voltar: true });
+    if (mudou === null) return;
+    return executar(b, () => chamar('aprovacaoVersao', { projetoId, demandaId, descricao: mudou }),
+      (r) => (r ? `Versão ${r.versao} guardada com ${plural(r.artes, 'arte', 'artes')}. Falta mandar para o cliente.` : 'Cancelado')).then((r) => { if (r) return atualizar(); });
+  };
+
+  const mandar = dem.designerId ? h('button', { class: 'botao secundario' }, icone('chat'), `Mandar para ${dem.quemFaz}`) : null;
   if (mandar) mandar.addEventListener('click', () =>
     executar(mandar, async () => {
       const m = await chamar('projetoMandarDesigner', { id: projetoId, demandaId });
       if (m.link) await chamar('abrirLink', { url: m.link });
       else await chamar('copiar', { texto: m.texto });
       return m;
-    }, (m) => (m.link ? `WhatsApp de ${m.designer} aberto${m.referencias ? `, com ${m.referencias} ${m.referencias === 1 ? 'referência' : 'referências'}` : ''}` : `${m.motivo} (texto copiado)`))
+    }, (m) => (m.link ? `WhatsApp de ${m.designer} aberto${m.referencias ? `, com ${plural(m.referencias, 'referência', 'referências')}` : ''}` : `${m.motivo} (texto copiado)`))
       .then((m) => m && abrirDemanda(projetoId, demandaId)));
 
-  const aprovar = h('button', { class: 'botao chamar pequeno' }, icone('check'), 'Aprovar e mandar ao cliente');
-  aprovar.addEventListener('click', () =>
-    executar(aprovar, () => chamar('projetoAprovarInterno', { id: projetoId, demandaId }), 'Aprovada — agora está com o cliente').then((r) => r && (fecharGaveta(), recarregar())));
+  const aprovar = h('button', { class: 'botao' }, icone('check'), 'Aprovar e mandar ao cliente');
+  aprovar.addEventListener('click', () => fazer(aprovar, () => chamar('projetoAprovarInterno', { id: projetoId, demandaId }), 'Aprovada. Agora está com o cliente.'));
 
-  const devolver = h('button', { class: 'botao pequeno secundario' }, icone('refazer'), 'Devolver para ajuste');
-  devolver.addEventListener('click', () => {
-    perguntar({ titulo: 'Devolver para ajuste', rotulo: 'O que precisa mudar?', dica: 'o símbolo ficou pesado…', multilinha: true }).then((motivo) => {
-      if (!motivo) return;
-      executar(devolver, () => chamar('projetoDevolver', { id: projetoId, demandaId, motivo }), 'Devolvida com o motivo').then((r) => r && recarregar());
-    });
+  const devolver = botaoDe('Devolver para ajuste', 'refazer', 'secundario', async (b) => {
+    const motivo = await perguntar({ titulo: 'Devolver para ajuste', rotulo: 'O que precisa mudar?', dica: 'O símbolo ficou pesado', multilinha: true, confirmar: 'Devolver', voltar: true });
+    if (motivo) return fazer(b, () => chamar('projetoDevolver', { id: projetoId, demandaId, motivo }), 'Devolvida com o motivo');
   });
+
+  const temArteParaMandar = prontasParaMandar([dem]).length > 0;
+  const concluir = botaoDe('Concluir', 'check', 'secundario', mover('pronto'));
+  const mandarAoCliente = () => botaoDe('Mandar para aprovação', 'link', '', () => mandarParaAprovacao(p, [dem], { voltar: true, depois: atualizar }));
+  const passos = {
+    'a-fazer': () => [botaoDe('Começar', null, '', mover('fazendo')), mandar, concluir],
+    revisao: () => [aprovar, devolver],
+    'com-cliente': () => [temArteParaMandar ? mandarAoCliente() : versoes.some((v) => v.estado === 'aguardando') ? botaoTrazerRespostas('botao', atualizar) : null, concluir],
+    pronto: () => [],
+  }[dem.etapa] || (() => [
+    temArteParaMandar && !dem.designerId ? mandarAoCliente()
+      : dem.designerId ? botaoDe('Mandar para a revisão', null, '', mover('revisao'))
+        : botaoDe(versoes.length ? 'Subir a nova versão' : 'Subir a arte', 'subir', '', subirArte),
+    mandar,
+    concluir,
+  ]);
+
+  // ── versões e artes
+  /** As artes de uma versão, na ordem em que o cliente vai ver. */
+  const artesDa = (v) => {
+    const lista = v.imagens && v.imagens.length ? v.imagens : v.imagem ? [v.imagem] : [];
+    if (!lista.length) return null;
+    const mexer = (posicao, para) => (b) => fazer(b, () => chamar('aprovacaoArteMover', { projetoId, demandaId, numero: v.numero, posicao, para }));
+    const controle = (nomeIcone, rotulo, aoClicar) => {
+      const b = h('button', { class: 'icone', title: rotulo, 'aria-label': rotulo }, icone(nomeIcone));
+      b.addEventListener('click', () => aoClicar(b));
+      return b;
+    };
+    return h('div', { class: 'artes-versao' }, lista.map((arquivo, i) => {
+      const fig = h('figure', { class: 'arte-carta' },
+        h('img', { src: `${enderecoLocal}/${arquivo}`, alt: `Arte ${i + 1} de ${lista.length}`, loading: 'lazy' }),
+        lista.length > 1 ? h('figcaption', {}, String(i + 1)) : null);
+      if (v.estado !== 'rascunho' || lista.length < 2) return fig;
+      return h('div', { class: 'arte-com-ordem' }, fig, h('div', {},
+        i > 0 ? controle('esquerda', `Pôr a arte ${i + 1} antes`, mexer(i + 1, i)) : null,
+        i < lista.length - 1 ? controle('direita', `Pôr a arte ${i + 1} depois`, mexer(i + 1, i + 2)) : null,
+        controle('lixo', `Tirar a arte ${i + 1}`, (b) => fazer(b, () => chamar('aprovacaoArteRemover', { projetoId, demandaId, numero: v.numero, posicao: i + 1 }), 'Arte tirada'))));
+    }));
+  };
+
+  /** Aprovada: o caminho até o Drive e a mensagem com o link; o motivo, quando não foi. */
+  const noDriveDa = (v) => {
+    if (v.estado !== 'aprovado') return null;
+    const mandarAoDrive = (rotulo, classe) => botaoDe(rotulo, 'subir', classe, (b) =>
+      executar(b, () => chamar('aprovacaoDrive', { projetoId, demandaId }), 'A arte está no Drive').then((r) => {
+        if (!r || !r.url) return;
+        if (r.mensagem) {
+          chamar('copiar', { texto: r.mensagem.texto });
+          avisoComAcao('Mensagem copiada, com o link do Drive.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: r.mensagem.whatsapp }));
+        }
+        return atualizar();
+      }));
+    if (!(v.drive && v.drive.url)) {
+      return [h('p', { class: 'dica' }, v.driveErro ? `Não foi para o Drive: ${v.driveErro.texto}` : 'Aprovada, mas ainda fora do Drive.'), h('div', { class: 'botoes' }, mandarAoDrive('Mandar para o Drive', 'pequeno'))];
+    }
+    return h('div', { class: 'botoes' },
+      botaoDe('Abrir no Drive', null, 'pequeno secundario', () => chamar('abrirLink', { url: v.drive.url })),
+      botaoDe('Mensagem com o link', null, 'pequeno secundario', (b) => executar(b, () => chamar('aprovacaoMensagemDrive', { projetoId, demandaId })).then((m) => {
+        if (!m || !m.texto) return;
+        chamar('copiar', { texto: m.texto });
+        avisoComAcao('Mensagem copiada, com o link do Drive.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: m.whatsapp }));
+      })));
+  };
+
+  const estadoDaVersao = (v) => situacao(...({ rascunho: ['fila', 'Falta mandar'], aguardando: ['cliente', 'Com o cliente'], aprovado: ['pronta', 'Aprovada'], alteracao: ['atrasada', 'Pediu mudança'] }[v.estado] || ['fila', v.estado]));
+  const linhaDaVersao = (v) => {
+    const quantas = (v.imagens || []).length || (v.imagem ? 1 : 0);
+    return h('li', { class: 'versao' },
+      h('div', { class: 'alto' },
+        h('div', { class: 'estica' }, h('strong', {}, `Versão ${v.numero}`),
+          h('small', {}, [quantas ? plural(quantas, 'arte', 'artes') : v.link ? 'por link' : 'sem arte', v.respondidoEm ? `respondeu em ${quando(v.respondidoEm)}` : v.enviadaEm ? `mandada em ${quando(v.enviadaEm)}` : ''].filter(Boolean).join(', '))),
+        estadoDaVersao(v)),
+      v.descricao ? h('p', { class: 'resposta-texto' }, v.descricao) : null,
+      artesDa(v),
+      (v.comentarios || []).map((c) => h('blockquote', {}, c.texto)),
+      noDriveDa(v),
+      v.estado === 'rascunho' ? h('div', { class: 'botoes' }, botaoDe(quantas ? 'Mais artes' : 'Escolher as artes', 'mais', 'pequeno secundario', (b) =>
+        executar(b, () => chamar('aprovacaoArte', { projetoId, demandaId, numero: v.numero }), (r) => (r ? `${plural(r.artes, 'arte', 'artes')} nesta versão` : 'Cancelado')).then((r) => { if (r) return atualizar(); }))) : null);
+  };
+  const [ultima, ...anteriores] = versoes.slice().reverse();
+  const secaoVersoes = grupo('Versões e artes', ultima
+    ? [h('ul', { class: 'linhas versoes' }, linhaDaVersao(ultima)), anteriores.length ? abreEFecha('Versões anteriores', h('ul', { class: 'linhas versoes' }, anteriores.map(linhaDaVersao)), false, String(anteriores.length)) : null]
+    : h('p', { class: 'dica' }, 'Nenhuma arte guardada. Num carrossel, dá para escolher todos os cards de uma vez.'),
+  { fim: botaoDe(ultima ? 'Nova versão' : 'Subir a arte', null, 'pequeno secundario', subirArte) });
+
+  // ── comentários e arquivos
+  const comentario = h('textarea', { rows: 2, placeholder: 'O que o cliente falou, o que falta', dados: { solto: 'comentario', foco: 'comentario' } });
+  const comentar = botaoDe('Comentar', 'chat', 'pequeno secundario', (b) => executar(b, () => chamar('projetoComentar', { id: projetoId, demandaId, texto: comentario.value }), 'Comentário salvo').then((r) => {
+    if (!r) return;
+    comentario.value = '';
+    return atualizar();
+  }));
+  const nomeArquivo = h('input', { type: 'text', placeholder: 'Medidas da embalagem', dados: { solto: 'arquivo-nome' } });
+  const linkArquivo = h('input', { type: 'text', placeholder: 'https://', dados: { solto: 'arquivo-link' } });
+  const anexar = botaoDe('Guardar', 'link', 'pequeno secundario', (b) => executar(b, () => chamar('projetoArquivo', { id: projetoId, demandaId, nome: nomeArquivo.value, link: linkArquivo.value }), 'Arquivo guardado').then((r) => {
+    if (!r) return;
+    nomeArquivo.value = '';
+    linkArquivo.value = '';
+    return atualizar();
+  }));
+
+  const postar = p.papel === 'instagram' ? secaoPostar(projetoId, dem) : null;
+  const jaAberta = fichaAberta(chave);
+  const devolverComoEstava = guardarFicha(chave);
+  const secoes = [
+    abreEFecha('Texto e detalhes', h('div', { class: 'formulario' },
+      jaAberta ? null : avisoDeRascunho(rascunho),
+      h('label', { class: 'campo' }, 'Título', titulo),
+      h('label', { class: 'campo' }, ehSocial ? 'Roteiro' : 'Descrição', descricao),
+      ehSocial ? h('div', { class: 'campo' }, 'Formato', formatos.el) : null,
+      ehSocial ? h('label', { class: 'campo' }, 'Texto da arte', textoArte) : null,
+      ehSocial ? h('p', { class: 'dica' }, 'No carrossel, um bloco por card: "Card 1: …", "Card 2: …". "Card 3 (só texto): …" é card sem foto.') : null,
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Prioridade', prioridade), h('label', { class: 'campo' }, 'Valor pago a quem faz', custo)),
+      h('div', { class: 'botoes' }, salvar)), rascunho.recuperado, [formatosDe(dem), prioridadeFalada(dem), custoFalado(dem)].filter(Boolean).join(', ')),
+    postar ? abreEFecha('Postar', postar) : null,
+    abreEFecha('Comentários', [
+      comentarios.length ? h('ul', { class: 'conversa' }, comentarios.slice().reverse().map((c) => h('li', {}, h('p', { class: 'resposta-texto' }, c.texto), h('small', {}, [c.quem, quando(c.em)].filter(Boolean).join(', '))))) : null,
+      h('div', { class: 'formulario' }, h('label', { class: 'campo' }, 'Novo comentário', comentario), h('div', { class: 'botoes' }, comentar))], false, comentarios.length ? String(comentarios.length) : ''),
+    abreEFecha('Arquivos e links', [
+      arquivos.length ? emLinhas(arquivos.map((x) => [h('div', { class: 'estica' }, h('strong', {}, x.nome), h('small', {}, quando(x.em))), x.link ? h('button', { class: 'botao pequeno secundario', onclick: () => chamar('abrirLink', { url: x.link }) }, 'Abrir') : null])) : null,
+      h('div', { class: 'formulario' }, h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nome', nomeArquivo), h('label', { class: 'campo' }, 'Link', linkArquivo)),
+        h('p', { class: 'dica' }, 'O app guarda o nome e o link. O arquivo continua onde está.'), h('div', { class: 'botoes' }, anexar))], false, arquivos.length ? String(arquivos.length) : ''),
+    abreEFecha('Como andou', emLinhas((dem.historico || []).slice().reverse().map((x) => [h('span', { class: 'estica' }, maiuscula(emTarefas(x.texto))), h('small', { class: 'fim' }, quando(x.em))]))),
+  ];
 
   abrirGaveta({
-    rotulo: d.rotulos[dem.etapa],
+    chave,
+    rotulo: `${p.nome} · ${p.cliente}`,
     titulo: dem.titulo,
-    subtitulo: `${p.nome} · ${p.cliente} · ${dem.quemFaz || responsavelPadrao()}`,
     miolo: [
-      dem.etapa === 'revisao'
-        ? h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Revisão interna'),
-            h('p', { class: 'dica' }, 'Nada vai ao cliente sem passar por aqui.'),
-            h('div', { class: 'botoes' }, aprovar, devolver))
-        : null,
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Mover para'), h('div', { class: 'botoes' }, mover)),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Quem faz'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Responsável', quem), h('label', { class: 'campo' }, 'Custo', custo)),
-          h('div', { class: 'botoes' }, atribuir, mandar))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'A demanda'),
-        h('div', { class: 'caixa' },
-          h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'Título', titulo),
-          h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'Descrição', descricao),
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Responsável', responsavel), h('label', { class: 'campo' }, 'Prioridade', prioridade), h('label', { class: 'campo' }, 'Prazo', prazo)),
-          p.tipo === 'social' ? h('div', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'O que é', caixaDosFormatos) : null,
-          p.tipo === 'social' ? h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'Texto da arte', textoArte,
-            h('small', { class: 'dica', style: { margin: '4px 0 0' } }, 'No carrossel, um bloco por card: "Card 1: …", "Card 2: …". "Card 3 (só texto): …" é card sem foto.')) : null,
-          avisoDeRascunho(rascunho),
-          h('div', { class: 'botoes' }, salvar, apagar))),
-      p.papel === 'instagram' ? secaoPostar(projetoId, dem) : null,
-      (() => {
-        const versoes = dem.versoes || [];
-        const nova = h('button', { class: 'botao' }, icone('mais'), versoes.length ? 'Nova versão com a arte' : 'Subir a arte');
-        const descricao = h('input', { type: 'text', placeholder: 'o que mudou nesta versão (opcional)' });
-        nova.addEventListener('click', () =>
-          executar(
-            nova,
-            () => chamar('aprovacaoVersao', { projetoId, demandaId, descricao: descricao.value }),
-            (r) => (r ? `V${r.versao} guardada com ${r.artes} ${r.artes === 1 ? 'arte' : 'artes'} — falta mandar para o cliente` : 'Cancelado'),
-          ).then((r) => r && (fecharGaveta(), recarregar())));
-
-        /**
-         * As artes de uma versão, na ordem em que o cliente vai ver.
-         */
-        const artesDa = (v) => {
-          const lista = v.imagens && v.imagens.length ? v.imagens : v.imagem ? [v.imagem] : [];
-          if (!lista.length) return null;
-          const rascunho = v.estado === 'rascunho';
-          const mexer = (posicao, para) =>
-            chamar('aprovacaoArteMover', { projetoId, demandaId, numero: v.numero, posicao, para }).then((r) => r !== undefined && abrirDemanda(projetoId, demandaId));
-
-          return h('div', { class: 'artes-versao' }, lista.map((arquivo, i) => {
-            const fig = h('figure', { class: 'arte-carta' },
-              h('img', { src: `${enderecoLocal}/${arquivo}`, alt: `${i + 1} de ${lista.length}`, loading: 'lazy' }),
-              h('figcaption', {}, `${i + 1}/${lista.length}`));
-            if (!rascunho || lista.length < 2) return fig;
-            const sobe = h('button', { class: 'botao pequeno secundario', title: 'Antes' }, icone('esquerda'));
-            sobe.addEventListener('click', () => mexer(i + 1, i));
-            const desce = h('button', { class: 'botao pequeno secundario', title: 'Depois' }, icone('direita'));
-            desce.addEventListener('click', () => mexer(i + 1, i + 2));
-            const tira = h('button', { class: 'botao pequeno secundario', title: 'Tirar esta arte' }, icone('lixo'));
-            tira.addEventListener('click', () =>
-              executar(tira, () => chamar('aprovacaoArteRemover', { projetoId, demandaId, numero: v.numero, posicao: i + 1 }), 'Arte tirada')
-                .then((r) => r !== undefined && abrirDemanda(projetoId, demandaId)));
-            return h('div', { class: 'arte-com-ordem' }, fig,
-              h('div', { class: 'botoes' }, i > 0 ? sobe : null, i < lista.length - 1 ? desce : null, tira));
-          }));
-        };
-
-        const linhas = versoes.slice().reverse().map((v) => {
-          const espera = v.enviadaEm && !v.respondidoEm ? 'esperando resposta' : v.respondidoEm ? `respondeu ${quando(v.respondidoEm)}` : 'ainda não enviada';
-          const quantas = (v.imagens || []).length;
-          const mais = h('button', { class: 'botao pequeno secundario' }, icone('mais'), quantas ? 'Mais artes' : 'Subir artes');
-          mais.addEventListener('click', () =>
-            executar(mais, () => chamar('aprovacaoArte', { projetoId, demandaId, numero: v.numero }), (r) => (r ? `${r.artes} artes nesta versão` : 'Cancelado'))
-              .then((r) => r && abrirDemanda(projetoId, demandaId)));
-
-          const noDrive = (() => {
-            if (v.estado !== 'aprovado') return null;
-            if (v.drive && v.drive.url) {
-              const abrirDrive = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir no Drive');
-              abrirDrive.addEventListener('click', () => chamar('abrirLink', { url: v.drive.url }));
-              const msg = h('button', { class: 'botao pequeno secundario' }, icone('copiar'), 'Mensagem com o link');
-              msg.addEventListener('click', () =>
-                chamar('aprovacaoMensagemDrive', { projetoId, demandaId }).then((m) => {
-                  if (!m) return;
-                  chamar('copiar', { texto: m.texto });
-                  avisoComAcao('Mensagem copiada, com o link do Drive.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: m.whatsapp }));
-                }));
-              return h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, abrirDrive, msg);
-            }
-            const mandar = h('button', { class: 'botao pequeno' }, icone('subir'), 'Mandar para o Drive');
-            mandar.addEventListener('click', () =>
-              executar(mandar, () => chamar('aprovacaoDrive', { projetoId, demandaId }), 'No Drive — mensagem copiada').then((r) => {
-                if (!r || !r.url) return;
-                if (r.mensagem) {
-                  chamar('copiar', { texto: r.mensagem.texto });
-                  avisoComAcao('No Drive. Mensagem copiada, com o link.', 'Mandar pelo WhatsApp', () => chamar('abrirLink', { url: r.mensagem.whatsapp }));
-                }
-                abrirDemanda(projetoId, demandaId);
-              }));
-            return h('div', { style: { 'margin-top': '8px' } },
-              h('div', { class: 'dica', style: { margin: '0 0 6px' } }, v.driveErro ? `Não foi para o Drive: ${v.driveErro.texto}` : 'Aprovada, mas ainda fora do Drive.'),
-              mandar);
-          })();
-
-          return h('li', {},
-            h('strong', {}, `V${v.numero}`),
-            h('span', { class: `etiqueta ${v.estado === 'aprovado' ? 'verde' : v.estado === 'alteracao' ? 'perigo' : v.estado === 'aguardando' ? 'alerta' : ''}`, style: { 'margin-left': '8px' } }, ESTADOS_VERSAO[v.estado] || v.estado),
-            quantas > 1 ? h('span', { class: 'etiqueta', style: { 'margin-left': '6px' } }, `${quantas} artes`) : null,
-            v.descricao ? ` — ${v.descricao}` : '',
-            h('small', {}, espera),
-            artesDa(v),
-            noDrive,
-            v.estado === 'rascunho' ? h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, mais) : null,
-            v.comentarios.length ? h('div', { class: 'dica', style: { margin: '6px 0 0' } }, v.comentarios.map((c) => `"${c.texto}"`).join(' · ')) : null);
-        });
-
-        return h('section', { class: 'secao-gaveta', style: { '--i': 2 } }, h('h3', {}, 'Versões e aprovação'),
-          linhas.length ? h('ul', { class: 'historico' }, linhas) : h('p', { class: 'dica' }, 'Nenhuma arte guardada. Suba a arte para poder mandar ao cliente — num carrossel, pode escolher todos os cards de uma vez.'),
-          h('div', { class: 'caixa', style: { 'margin-top': '10px' } },
-            h('label', { class: 'campo', style: { 'margin-bottom': '10px' } }, 'O que mudou', descricao),
-            nova));
-      })(),
-      h('section', { class: 'secao-gaveta', style: { '--i': 3 } }, h('h3', {}, 'Comentários'),
-        dem.comentarios.length
-          ? h('ul', { class: 'historico' }, dem.comentarios.slice().reverse().map((c) => h('li', {}, h('strong', {}, c.quem), ` — ${c.texto}`, h('small', {}, quando(c.em)))))
-          : h('p', { class: 'dica' }, 'Nada anotado ainda.'),
-        h('div', { class: 'linha-acao', style: { 'margin-top': '10px' } }, h('label', { class: 'campo' }, 'Novo comentário', comentario), comentar)),
-      h('section', { class: 'secao-gaveta', style: { '--i': 3 } }, h('h3', {}, 'Arquivos'),
-        dem.arquivos.length
-          ? h('ul', { class: 'historico' }, dem.arquivos.map((x) => {
-              const item = h('li', {}, h('strong', {}, x.nome), h('small', {}, quando(x.em)));
-              if (x.link) {
-                const ir = h('button', { class: 'botao pequeno secundario' }, icone('abrir'), 'Abrir');
-                ir.addEventListener('click', () => chamar('abrirLink', { url: x.link }));
-                item.append(h('div', { style: { 'margin-top': '6px' } }, ir));
-              }
-              return item;
-            }))
-          : h('p', { class: 'dica' }, 'Nenhum arquivo guardado. Guarde o nome ou o link do Drive — o arquivo em si continua lá.'),
-        h('div', { class: 'caixa', style: { 'margin-top': '10px' } },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nome', nomeArquivo), h('label', { class: 'campo' }, 'Link', linkArquivo)),
-          anexar)),
-      h('section', { class: 'secao-gaveta', style: { '--i': 4 } }, h('h3', {}, 'Como ela andou'),
-        h('ul', { class: 'historico' }, dem.historico.slice().reverse().map((x) => h('li', {}, x.texto, h('small', {}, quando(x.em)))))),
+      h('div', { class: 'formulario campos-da-tarefa' },
+        h('div', { class: 'linha-campos de-3' }, h('label', { class: 'campo' }, 'Etapa', etapa), h('label', { class: 'campo' }, 'Prazo', prazo), h('label', { class: 'campo' }, 'Quem faz', quem.escolha)),
+        quem.linhaDoNome),
+      dem.atrasada ? h('p', { class: 'situacao-da-ficha' }, situacaoDaTarefa(dem, d.rotulos), h('span', { class: 'perigo-texto' }, `venceu ${prazoFalado(dem.prazo, d.hoje)}`)) : null,
+      dem.etapa === 'revisao' ? h('p', { class: 'dica' }, 'Nada vai ao cliente antes de você conferir.') : null,
+      h('div', { class: 'botoes passo' }, passos()),
+      secaoVersoes,
+      secoes,
+    ],
+    pe: [
+      botaoApagar('esta tarefa', 'projetoApagarDemanda', { id: projetoId, demandaId }, () => { rascunho.limpar(); fecharGaveta(); return recarregar(); },
+        { pequeno: false, pergunta: `Apagar "${dem.titulo}"? O histórico dela vai junto. Isso não volta.` }),
+      telaAtual === 'projetos' && filtroProjetos.aberto === projetoId ? null : h('button', { class: 'botao secundario', onclick: () => abrirProjeto(projetoId) }, 'Abrir o projeto'),
     ],
   });
+  devolverComoEstava();
 }
 
 function espacoNoBiel(clienteId, m, rotulo = 'Espaço no Biel') {
@@ -3370,96 +3690,62 @@ function avisarDoDrive(aplicadas) {
   else aviso(`${comMensagem.length} aprovadas no Drive — mensagens copiadas.`, 'ok');
 }
 
-/** A lista de demandas de TODOS os projetos — é o que os números da operação abrem. */
-function listaDeDemandas(d, abas, operacao) {
-  const f = filtroProjetos.demanda || {};
-  let lista = d.todasDemandas;
-  if (f.atrasadas) lista = lista.filter((x) => x.atrasada);
-  if (f.hoje) lista = lista.filter((x) => x.prazo === hojeISO());
-  if (f.designerId === null) lista = lista.filter((x) => !x.designerId);
-  if (f.comDesigner) lista = lista.filter((x) => x.designerId);
-  if (f.designerId) lista = lista.filter((x) => x.designerId === f.designerId);
-  if (f.etapa) lista = lista.filter((x) => x.etapa === f.etapa);
-
-  const rotulo = f.atrasadas ? 'atrasadas' : f.hoje ? 'para entregar hoje' : f.designerId === null ? 'comigo' : f.comDesigner ? 'com designers' : f.designerId ? `com ${(d.equipe.find((x) => x.id === f.designerId) || {}).nome || ''}` : 'todas';
-  const linha = (x, i) => h('tr', { style: { '--i': i }, onclick: () => abrirDemanda(x.projetoId, x.id) },
-    h('td', {}, h('strong', {}, x.titulo), h('div', { class: 'dica', style: { margin: 0 } }, x.projeto)),
-    h('td', {}, x.cliente),
-    h('td', {}, h('span', { class: 'etiqueta' }, d.rotulos[x.etapa])),
-    h('td', {}, x.quemFaz || responsavelPadrao()),
-    h('td', {}, x.prazo ? h('span', { class: `etiqueta ${x.atrasada ? 'perigo' : ''}` }, dataCurta(x.prazo)) : '—'),
-    h('td', {}, x.prioridade !== 'normal' ? h('span', { class: `etiqueta ${CLASSE_PRIORIDADE[x.prioridade]}` }, x.prioridade) : ''),
-    h('td', {}, x.custo ? real(x.custo) : ''));
-
-  return h('div', { class: 'tela', style: { 'max-width': '1180px' } },
-    cabeca('Demandas', `${lista.length} ${lista.length === 1 ? 'demanda' : 'demandas'} · ${rotulo}`, []),
-    operacao,
-    abas,
-    lista.length
-      ? h('table', { class: 'tabela-clientes' },
-          h('thead', {}, h('tr', {}, ['Demanda', 'Cliente', 'Etapa', 'Quem faz', 'Prazo', '', 'Custo'].map((x) => h('th', {}, x)))),
-          h('tbody', {}, lista.map(linha)))
-      : h('div', { class: 'vazio' }, h('strong', {}, 'Nada aqui'), 'Nenhuma demanda com esse filtro.'));
+/** A equipe: quem é, o que está na mão da pessoa, e quanto ela tem a receber. */
+function tabelaDaEquipe(d) {
+  if (!d.equipe.length) {
+    return nada('parado', 'Ninguém na equipe ainda.', 'Cadastre quem trabalha com você para dividir as tarefas e saber quanto pagar.', h('button', { class: 'botao', onclick: () => novoDesigner() }, icone('mais'), 'Novo designer'));
+  }
+  const linha = (x) => {
+    const c = x.carga;
+    const estado = !x.ativo ? situacao('fila', 'Inativo') : x.lotado ? situacao('atrasada', 'Lotado') : situacao('', 'Ativo');
+    const ver = h('button', { class: 'botao pequeno secundario', onclick: (e) => { e.stopPropagation(); verTarefasDe(x.id); } }, 'Ver tarefas');
+    return h('tr', { onclick: () => abrirDesigner(x) },
+      h('td', {}, nomeLink(x.nome, null), h('small', {}, (x.especialidades || []).join(', '))),
+      h('td', {}, estado, c.atrasadas ? h('small', { class: 'perigo-texto' }, plural(c.atrasadas, 'atrasada', 'atrasadas')) : c.emRevisao ? h('small', {}, `${c.emRevisao} em revisão`) : null),
+      h('td', { class: 'n' }, x.capacidade ? `${c.emAberto} de ${x.capacidade}` : String(c.emAberto)),
+      h('td', { class: 'n' }, semCentavos(real(c.custoEmAberto))),
+      h('td', { class: 'n' }, semCentavos(real(c.custoPago))),
+      h('td', { class: 'n' }, ver));
+  };
+  return h('table', { class: 'tabela-nova clicavel equipe' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Designer'), h('th', {}, 'Situação'), h('th', { class: 'n' }, 'Em aberto'), h('th', { class: 'n' }, 'A pagar'), h('th', { class: 'n' }, 'Já entregue'), h('th', {}, h('span', { class: 'so-leitor' }, 'Ações')))),
+    h('tbody', {}, d.equipe.map(linha)));
 }
 
-/** A equipe: quem é, o que está na mão da pessoa, e quanto ela tem a receber. */
-function telaEquipe(d, abas, operacao) {
-  const novo = h('button', { class: 'botao chamar' }, icone('mais'), 'Novo designer');
-  novo.addEventListener('click', () => novoDesigner());
+function verTarefasDe(id) {
+  fecharGaveta();
+  Object.assign(filtroProjetos, { visao: 'tarefas', tarefa: `designer:${id}`, busca: '', aberto: null });
+  return irPara('projetos');
+}
 
-  const cartao = (ds, i) => {
-    const c = ds.carga;
-    const verDemandas = h('button', { class: 'botao pequeno secundario' }, 'Ver demandas');
-    verDemandas.addEventListener('click', (e) => {
-      e.stopPropagation();
-      filtroProjetos.visao = 'demandas';
-      filtroProjetos.demanda = { designerId: ds.id };
-      recarregar();
-    });
-
-    const alternar = h('button', { class: 'botao pequeno secundario' }, ds.ativo ? 'Inativar' : 'Ativar');
-    alternar.addEventListener('click', (e) => {
-      e.stopPropagation();
-      executar(alternar, () => chamar('designerInativar', { id: ds.id, ativo: !ds.ativo }), ds.ativo ? 'Inativado' : 'Ativo de novo').then((r) => r && recarregar());
-    });
-
-    return h('div', { class: 'cartao-contrato', style: { '--i': i } },
-      h('div', { class: 'topo' },
-        h('div', {}, h('strong', {}, ds.nome), h('span', {}, [ds.especialidades.join(', '), ds.contato].filter(Boolean).join(' · '))),
-        h('div', { style: { 'text-align': 'right' } }, h('strong', {}, `${c.emAberto}${ds.capacidade ? `/${ds.capacidade}` : ''}`), h('span', {}, 'em aberto'))),
-      h('div', { class: 'linha-ciclo' },
-        c.fazendo ? h('span', { class: 'etiqueta azul' }, `${c.fazendo} fazendo`) : null,
-        c.emRevisao ? h('span', { class: 'etiqueta alerta' }, `${c.emRevisao} em revisão`) : null,
-        c.atrasadas ? h('span', { class: 'etiqueta perigo' }, `${c.atrasadas} atrasada${c.atrasadas === 1 ? '' : 's'}`) : null,
-        c.concluidas ? h('span', { class: 'etiqueta verde' }, `${c.concluidas} ${c.concluidas === 1 ? 'concluída' : 'concluídas'}`) : null,
-        ds.lotado ? h('span', { class: 'etiqueta perigo' }, 'lotado') : null,
-        ds.ativo ? null : h('span', { class: 'etiqueta' }, 'inativo')),
-      c.custoEmAberto || c.custoPago
-        ? h('p', { class: 'dica', style: { margin: '8px 0 0' } }, `${real(c.custoEmAberto)} a pagar · ${real(c.custoPago)} já entregue`)
-        : null,
-      h('div', { class: 'botoes', style: { 'margin-top': '10px' } }, verDemandas, alternar));
-  };
-
-  return h('div', { class: 'tela' },
-    cabeca('Equipe', `${d.operacao.comDesigners} demandas com designers · ${d.operacao.comigo} com você`, [novo]),
-    operacao,
-    abas,
-    d.equipe.length
-      ? h('div', { class: 'grade tres' }, d.equipe.map(cartao))
-      : h('div', { class: 'vazio' },
-          h('strong', {}, 'Ninguém na equipe ainda'),
-          'Cadastre os parceiros que recebem demandas suas. Demanda sem designer continua sendo sua — não precisa se cadastrar.'));
+function abrirDesigner(x) {
+  const c = x.carga;
+  const alternar = h('button', { class: 'botao secundario' }, x.ativo ? 'Inativar' : 'Ativar');
+  alternar.addEventListener('click', () => executar(alternar, () => chamar('designerInativar', { id: x.id, ativo: !x.ativo }), x.ativo ? `${x.nome} não aparece mais para tarefas novas` : `${x.nome} está ativo de novo`).then((r) => r && (fecharGaveta(), recarregar())));
+  const dado = (rotulo, valor) => (valor ? [h('span', { class: 'estica' }, rotulo), h('strong', { class: 'fim' }, valor)] : null);
+  abrirGaveta({
+    rotulo: 'Equipe',
+    titulo: x.nome,
+    subtitulo: (x.especialidades || []).join(', '),
+    miolo: [
+      numerosEmFila([['Em aberto', x.capacidade ? `${c.emAberto} de ${x.capacidade}` : String(c.emAberto)], ['Em revisão', String(c.emRevisao)], ['Atrasadas', String(c.atrasadas)], ['Concluídas', String(c.concluidas)]]),
+      grupo('Dinheiro', emLinhas([dado('A pagar, das abertas', semCentavos(real(c.custoEmAberto))), dado('Das já entregues', semCentavos(real(c.custoPago))), dado('Valor por tarefa', x.valorPadrao ? semCentavos(real(x.valorPadrao)) : '')].filter(Boolean))),
+      grupo('Contato', emLinhas([dado('WhatsApp', x.contato || 'sem número'), dado('E-mail', x.email)].filter(Boolean))),
+      x.observacao ? grupo('Observação', h('p', { class: 'resposta-texto' }, x.observacao)) : null,
+    ],
+    pe: [alternar, h('button', { class: 'botao', onclick: () => verTarefasDe(x.id) }, 'Ver tarefas')],
+  });
 }
 
 /** Cadastro de parceiro: o que o plano pede, sem virar RH. */
 function novoDesigner() {
   const nome = h('input', { type: 'text', placeholder: 'João' });
   const contato = campoWhatsApp('');
-  const email = h('input', { type: 'email', placeholder: 'opcional' });
-  const especialidades = h('input', { type: 'text', placeholder: 'identidade, social, motion' });
+  const email = h('input', { type: 'email', placeholder: 'Opcional' });
+  const especialidades = h('input', { type: 'text', placeholder: 'Ilustração, site, vídeo' });
   const capacidade = h('input', { type: 'number', min: '1', value: '3' });
-  const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: '150' });
-  const observacao = h('input', { type: 'text', placeholder: 'como ele trabalha, o que evitar…' });
+  const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$' });
+  const observacao = h('textarea', { rows: 3, placeholder: 'Como trabalha, o que evitar' });
 
   const criar = h('button', { class: 'botao chamar' }, icone('check'), 'Cadastrar');
   criar.addEventListener('click', () =>
@@ -3471,7 +3757,7 @@ function novoDesigner() {
       capacidade: Number(capacidade.value) || 0,
       valorPadrao: valor.value.trim() || null,
       observacao: observacao.value,
-    }), 'Designer na equipe').then((r) => {
+    }), 'Designer cadastrado').then((r) => {
       if (!r) return;
       fecharGaveta();
       recarregar();
@@ -3480,24 +3766,28 @@ function novoDesigner() {
   abrirGaveta({
     rotulo: 'Equipe',
     titulo: 'Novo designer',
-    subtitulo: 'Parceiro que recebe demandas suas',
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Quem é'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nome', nome), h('label', { class: 'campo' }, 'WhatsApp', contato)),
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'E-mail', email), h('label', { class: 'campo' }, 'Faz bem', especialidades)))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'Como você trabalha com ele'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Demandas ao mesmo tempo', capacidade), h('label', { class: 'campo' }, 'Valor por demanda', valor)),
-          h('label', { class: 'campo' }, 'Observação', observacao),
-          h('p', { class: 'dica' }, 'A capacidade só avisa quando encher — quem decide se cabe mais uma é você.'))),
-    ],
+    miolo: h('div', { class: 'formulario' },
+      h('label', { class: 'campo' }, 'Nome', nome),
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'WhatsApp', contato), h('label', { class: 'campo' }, 'E-mail', email)),
+      h('label', { class: 'campo' }, 'Faz bem', especialidades),
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Tarefas ao mesmo tempo', capacidade), h('label', { class: 'campo' }, 'Valor por tarefa', valor)),
+      h('p', { class: 'dica' }, 'Passou do limite, o app só avisa. Quem decide é você.'),
+      h('label', { class: 'campo' }, 'Observação', observacao)),
     pe: criar,
   });
+  nome.focus();
 }
 
 /** O cadastro do projeto, para o que não veio de proposta. */
 function novoProjeto(d) {
+  if (!d.clientes.length) {
+    return abrirGaveta({
+      rotulo: 'Projetos',
+      titulo: 'Novo projeto',
+      miolo: h('p', {}, 'Todo projeto é de um cliente, e você ainda não cadastrou nenhum.'),
+      pe: h('button', { class: 'botao', onclick: () => novoCliente() }, 'Cadastrar um cliente'),
+    });
+  }
   const cliente = h('select', {}, d.clientes.map((c) => h('option', { value: c.id }, [c.nome, c.empresa].filter(Boolean).join(' · '))));
   const marca = h('select', {});
   const desenharMarcas = () => {
@@ -3508,59 +3798,58 @@ function novoProjeto(d) {
   cliente.addEventListener('change', desenharMarcas);
   desenharMarcas();
 
-  const nome = h('input', { type: 'text', placeholder: 'Identidade Visual — Lume' });
-  const tipo = h('select', {}, d.tipos.map((x) => h('option', { value: x.id }, x.demandas ? `${x.rotulo} (${x.demandas} demandas)` : x.rotulo)));
+  const nome = h('input', { type: 'text', placeholder: 'Cardápio de verão' });
+  const tipo = h('select', {}, d.tipos.map((x) => h('option', { value: x.id }, x.rotulo)));
   const prazo = h('input', { type: 'date' });
   const comRoteiro = h('input', { type: 'checkbox', checked: true });
+  const quantas = h('strong', {});
+  const caixaDoRoteiro = h('label', { class: 'escolha' }, comRoteiro, h('div', { class: 'texto' }, quantas, h('span', {}, 'Você acrescenta ou tira depois.')));
+  const contarRoteiro = () => {
+    const n = d.tipos.find((x) => x.id === tipo.value).demandas;
+    caixaDoRoteiro.hidden = !n;
+    quantas.textContent = `Já criar as ${n} tarefas desse tipo de projeto`;
+  };
+  tipo.addEventListener('change', contarRoteiro);
+  contarRoteiro();
 
-  const criar = h('button', { class: 'botao chamar' }, icone('check'), 'Abrir projeto');
+  const criar = h('button', { class: 'botao chamar' }, icone('check'), 'Criar projeto');
   criar.addEventListener('click', () =>
-    executar(criar, () => chamar('projetoNovo', { clienteId: cliente.value, marcaId: marca.value || null, nome: nome.value, tipo: tipo.value, prazo: prazo.value || null, comRoteiro: comRoteiro.checked }), 'Projeto aberto').then((r) => {
-      if (!r) return;
-      fecharGaveta();
-      recarregar();
-    }));
+    executar(criar, () => chamar('projetoNovo', { clienteId: cliente.value, marcaId: marca.value || null, nome: nome.value, tipo: tipo.value, prazo: prazo.value || null, comRoteiro: comRoteiro.checked }), 'Projeto criado').then((r) => r && abrirProjeto(r)));
 
   abrirGaveta({
-    rotulo: 'Produção',
+    rotulo: 'Projetos',
     titulo: 'Novo projeto',
-    subtitulo: 'O trabalho, e o que ele precisa ter',
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'De quem'),
-        h('div', { class: 'caixa' }, h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Cliente', cliente), h('label', { class: 'campo' }, 'Marca', marca)))),
-      h('section', { class: 'secao-gaveta', style: { '--i': 1 } }, h('h3', {}, 'O projeto'),
-        h('div', { class: 'caixa' },
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Nome', nome), h('label', { class: 'campo' }, 'Tipo', tipo)),
-          h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Prazo', prazo)),
-          h('label', { class: 'escolha' }, comRoteiro, h('div', { class: 'texto' }, h('strong', {}, 'Já criar as demandas do tipo escolhido'), h('span', {}, 'você acrescenta ou tira depois'))))),
-    ],
+    miolo: h('div', { class: 'formulario' },
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Cliente', cliente), h('label', { class: 'campo' }, 'Marca', marca)),
+      h('label', { class: 'campo' }, 'Nome', nome),
+      h('div', { class: 'linha-campos' }, h('label', { class: 'campo' }, 'Tipo', tipo), h('label', { class: 'campo' }, 'Prazo', prazo)),
+      caixaDoRoteiro),
     pe: criar,
   });
+  nome.focus();
 }
 
 // ── PERGUNTAR AO CLAUDE ──────────────────────────────────────────────────────
 
 function promptDoMes(feito, pedido) {
-  const caixa = h('textarea', { rows: 14, readonly: true, style: { width: '100%', 'font-size': '12px', 'line-height': '1.5' } });
+  const caixa = h('textarea', { rows: 16, readonly: true, 'aria-label': 'O pedido' });
   caixa.value = feito.texto;
 
-  const copiar = h('button', { class: 'botao chamar' }, icone('chat'), 'Copiar de novo');
-  copiar.addEventListener('click', () =>
-    executar(copiar, () => chamar('calendarioPrompt', pedido), (r) => `${r.caracteres} caracteres copiados`));
+  const copiar = h('button', { class: 'botao chamar' }, icone('copiar'), 'Copiar de novo');
+  copiar.addEventListener('click', () => executar(copiar, () => chamar('calendarioPrompt', pedido), 'Pedido copiado'));
 
-  const fechar = h('button', { class: 'botao secundario' }, 'Ver o quadro');
+  const fechar = h('button', { class: 'botao secundario' }, 'Fechar');
   fechar.addEventListener('click', () => (fecharGaveta(), recarregar()));
 
   abrirGaveta({
-    rotulo: 'Conteúdo',
-    titulo: 'O prompt está pronto',
-    subtitulo: `${feito.pecas} peças no calendário · o texto já está copiado`,
+    rotulo: 'Montar o mês',
+    titulo: 'O pedido está pronto',
+    subtitulo: `${plural(feito.pecas, 'peça', 'peças')}. O texto já foi copiado: cole no Claude.`,
     miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } }, h('h3', {}, 'Cole no Claude'),
-        h('p', { class: 'dica' }, 'O texto leva a marca, o briefing, o que já foi ao ar, o calendário do mês e o molde de cada formato. A resposta vem no formato que o "Colar conteúdo" lê — é só voltar e colar.'),
-        h('div', { class: 'caixa' }, caixa)),
+      h('p', { class: 'dica' }, 'Ele leva a marca, o briefing, o que já foi ao ar e as datas do mês. Quando a resposta vier, volte aqui e use "Colar conteúdo".'),
+      caixa,
     ],
-    pe: [copiar, fechar],
+    pe: [fechar, copiar],
   });
 }
 
@@ -3569,22 +3858,18 @@ async function perguntarSobre({ clienteId = null, projetoId = null, titulo = 'Pe
   if (!opcoes || !opcoes.length) return aviso('Nada para perguntar por aqui ainda.', 'erro');
 
   const botoes = opcoes.map((o) => {
-    const b = h('button', { class: 'botao secundario', style: { 'text-align': 'left' } }, icone('chat'), o.rotulo);
+    const b = h('button', { class: 'botao secundario' }, icone('chat'), o.rotulo);
     b.addEventListener('click', () =>
-      executar(b, () => chamar('perguntaMontar', { assunto: o.id, clienteId, projetoId }), (r) => `${r.caracteres} caracteres copiados — cole no Claude`)
+      executar(b, () => chamar('perguntaMontar', { assunto: o.id, clienteId, projetoId }), 'Pergunta copiada. Cole no Claude.')
         .then((r) => r && fecharGaveta()));
     return b;
   });
 
   abrirGaveta({
-    rotulo: 'Contexto',
+    rotulo: titulo === 'Perguntar ao Claude' ? null : 'Perguntar ao Claude',
     titulo,
-    subtitulo: 'O app monta o texto com os dados; você cola no Claude',
-    miolo: [
-      h('section', { class: 'secao-gaveta', style: { '--i': 0 } },
-        h('p', { class: 'dica' }, 'Cada pergunta leva só o que ela precisa — o briefing, o projeto ou a operação.'),
-        h('div', { class: 'botoes', style: { display: 'grid', gap: '8px' } }, botoes)),
-    ],
+    subtitulo: 'O app copia a pergunta com os dados. Você cola no Claude.',
+    miolo: h('div', { class: 'menu-da-ficha' }, botoes),
   });
 }
 
@@ -3756,7 +4041,7 @@ async function telaDocumentos() {
 }
 
 /** Gerar: escolhe cliente, projeto e tipo. Nada é digitado — tudo sai da base. */
-async function abrirGeradorDeDocumento(d, clienteId) {
+async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
   const comProjeto = d.clientes.filter((c) => c.projetos.length);
   if (!comProjeto.length) return aviso('Nenhum projeto para gerar documento.', 'erro');
 
@@ -3776,7 +4061,7 @@ async function abrirGeradorDeDocumento(d, clienteId) {
 
   const encher = () => {
     const c = comProjeto.find((x) => x.id === cliente.value) || comProjeto[0];
-    projeto.replaceChildren(...c.projetos.map((p) => h('option', { value: p.id }, `${p.nome}${p.status === 'concluido' ? ' · encerrado' : ''}`)));
+    projeto.replaceChildren(...c.projetos.map((p) => h('option', { value: p.id, selected: p.id === projetoId }, `${p.nome}${p.status === 'concluido' ? ' · encerrado' : ''}`)));
   };
   const ajustar = () => {
     campoMes.hidden = tipo.value !== 'relatorio';
@@ -4660,7 +4945,7 @@ function novoServico(categorias) {
 
 const TELAS = { inicio: telaInicio, configuracoes: telaConfiguracoes, operacao: telaOperacao, documentos: telaDocumentos, apresentacoes: telaApresentacao, propostas: telaPropostas, clientes: telaClientes, projetos: telaProjetos, calendario: telaCalendario, mensais: telaMensais, portfolio: telaPortfolio, briefing: telaBriefing, servicos: telaServicos };
 
-for (const b of document.querySelectorAll('.lateral button[data-tela]')) b.addEventListener('click', () => irPara(b.dataset.tela));
+for (const b of document.querySelectorAll('.lateral button[data-tela]')) b.addEventListener('click', () => irPara(b.dataset.tela, null, { doMenu: true }));
 for (const b of document.querySelectorAll('[data-link]')) b.addEventListener('click', () => chamar('abrirLink', { url: b.dataset.link }));
 
 /**

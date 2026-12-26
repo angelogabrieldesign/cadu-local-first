@@ -40,6 +40,10 @@ function semear() {
   // Publicada e com aceite recebido, sem passar pela Cloudflare.
   p.publicacao = { slug: 'abcdefabcdef', url: 'https://propostas.estudio.example/p/abcdefabcdef', publicadaEm: `${HOJE}T12:00`, expiraEm: p.validaAte, retiradaEm: null };
   p.acompanhamento = { visitas: { total: 3, celular: 2, primeira: `${HOJE}T13:00:00Z`, ultima: `${HOJE}T14:00:00Z` }, aceites: [{ em: `${HOJE}T14:30:00Z`, opcao: 'Identidade Completa', adicionais: [], pedidos: [], unico: 750, mensal: 0 }], sincronizadoEm: `${HOJE}T15:00` };
+  // Um projeto de quando o app tinha agentes de IA: sem histórico, e com tarefas que eles criaram.
+  const antiga = JSON.parse(fs.readFileSync(path.join(RAIZ, 'test', 'fixtures', 'base-antiga.json'), 'utf8'));
+  base.clientes.push(antiga.clientes[0]);
+  base.projetos = [...(base.projetos || []), { ...antiga.projetos[0], status: 'pausado' }];
   fs.writeFileSync(arquivo, JSON.stringify(base));
 }
 
@@ -81,7 +85,7 @@ const ROTEIRO = `(async () => {
     if (!caixa || caixa.dataset.respondida) return;
     caixa.dataset.respondida = '1';
     const sim = responder(caixa.querySelector('p').textContent);
-    setTimeout(() => caixa.querySelector(sim ? '.botao.chamar' : '.botao.secundario').click(), 50);
+    setTimeout(() => caixa.querySelector(sim ? '.botoes .botao:last-child' : '.botoes .botao:first-child').click(), 50);
   }).observe(document.body, { childList: true, subtree: true });
 
   // ── Hoje: quem pede resposta, a mensagem pronta e os números do lado
@@ -242,113 +246,210 @@ const ROTEIRO = `(async () => {
   conferir('e responde na mesma ficha', texto('#gaveta'), (t) => t.includes('Outra pergunta'));
   document.querySelector('.fundo-gaveta').click();
 
-  // ── Projetos: o quadro do que fechou, e mover a demanda de etapa
-  document.querySelector('nav [data-tela="projetos"]').click();
-  await ate('.cartao-contrato');
-  conferir('um projeto aberto', document.querySelectorAll('.cartao-contrato').length, 1);
-  conferir('o projeto é da identidade vendida', texto('.cartao-contrato'), (t) => t.includes('Identidade visual'));
-  document.querySelector('.cartao-contrato').click();
-  await esperar(660);
-  conferir('seis colunas no quadro', document.querySelectorAll('.quadro .coluna').length, 6);
+  // ── Projetos: a lista, a página do projeto e a ficha da tarefa
+  const quando = async (passou, limite = 8000) => { for (let fim = Date.now() + limite; Date.now() < fim && !passou(); ) await esperar(80); await esperar(120); };
+  const mudarCampo = (el, valor) => { el.value = valor; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
+  const abaDoProjeto = (nome) => [...document.querySelectorAll('.abas-tela button')].find((x) => x.textContent.startsWith(nome)).click();
+  const col = (etapa) => document.querySelector('.quadro-novo [data-etapa="' + etapa + '"]');
+  const cartoes = (etapa) => col(etapa).querySelectorAll('.cartao-do-quadro');
+  const parte = (nome) => gaveta().querySelector('details[data-secao="' + nome + '"]');
+  const semVoltar = () => !gaveta().querySelector('[title="Voltar"]');
+  const campoDe = (nome) => gaveta().querySelector('[data-foco="' + nome + '"]');
 
-  botao(document.querySelector('.cabeca'), 'Configurar').click();
-  await esperar(495);
-  conferir('a gaveta de configurar abre', texto('#gaveta'), (t) => t.includes('Configurar') && t.includes('Tipo') && t.includes('De quem é'));
+  document.querySelector('nav [data-tela="projetos"]').click();
+  await ate('.tabela-nova tbody tr');
+  conferir('um projeto aberto', document.querySelectorAll('.tabela-nova tbody tr').length, 1);
+  conferir('o projeto é da identidade vendida, na fila', texto('.tabela-nova tbody'), (t) => t.includes('Identidade visual') && t.includes('Na fila') && t.includes('0 de 8'));
+  const busca = document.querySelector('.cabeca input[type="search"]');
+  busca.focus();
+  for (const letra of ['i', 'id', 'idê']) { busca.value = letra; busca.dispatchEvent(new Event('input')); await esperar(60); }
+  conferir('a busca não perde o foco a cada letra', document.activeElement === busca && busca.isConnected, true);
+  conferir('e acha sem acento', document.querySelectorAll('.tabela-nova tbody tr').length, 1);
+  busca.value = 'xyz'; busca.dispatchEvent(new Event('input'));
+  conferir('nome que não existe', texto('.nada'), (t) => t.includes('Nenhum projeto com esse nome'));
+  botao(document.querySelector('.nada'), 'Limpar a busca').click();
+
+  document.querySelector('.tabela-nova tbody tr').click();
+  await quando(() => !gaveta().hidden);
+  conferir('a gaveta rápida lista as tarefas com a etapa', gaveta().querySelectorAll('.linha select').length, 8);
+  botao(gaveta(), 'Abrir o projeto').click();
+  await ate('.resumo-do-projeto');
+  conferir('o cabeçalho tem duas ações', document.querySelectorAll('.acoes-cabeca .botao').length, 2);
+  botao(document.querySelector('.tela'), 'Quadro').click();
+  conferir('seis colunas no quadro', document.querySelectorAll('.quadro-novo [data-etapa]').length, 6);
+  conferir('projeto que não é social não oferece o mês', texto('.tela'), (t) => !t.includes('Montar o mês') && !t.includes('Colar conteúdo'));
+
+  botao(document.querySelector('.acoes-cabeca'), 'Mais ações').click();
+  await esperar(100);
+  for (const nome of ['Configurar o projeto', 'Perguntar ao Claude', 'Gerar documento', 'Criar a pasta no Drive', 'Dinheiro do projeto', 'Ver a ficha do cliente', 'Limpar tarefas vazias', 'Finalizar projeto', 'Apagar este projeto']) conferir('Mais ações tem ' + nome, texto('#gaveta'), (t) => t.includes(nome));
+  botao(gaveta(), 'Dinheiro do projeto').click();
+  await quando(() => texto('#gaveta').includes('Vendido'));
+  conferir('o dinheiro do projeto', texto('#gaveta'), (t) => t.includes('Vendido') && t.includes('500') && t.includes('Sobra') && t.includes('Falta receber'));
+  gaveta().querySelector('[title="Voltar"]').click();
+  botao(gaveta(), 'Configurar o projeto').click();
+  await esperar(200);
+  conferir('a gaveta de configurar abre', texto('#gaveta'), (t) => t.includes('Configurar') && t.includes('Tipo') && t.includes('Cliente'));
   gaveta().querySelector('input[type="text"]').value = 'Identidade visual renomeada';
   botao(gaveta(), 'Salvar').click();
-  await esperar(990);
+  await quando(() => texto('.cabeca h1').includes('renomeada'));
   conferir('o nome muda depois de criado', texto('.cabeca h1'), 'Identidade visual renomeada');
-  conferir('as demandas do roteiro', document.querySelectorAll('.coluna[data-etapa="a-fazer"] .ficha-cliente').length, 8);
-  document.querySelector('.coluna[data-etapa="a-fazer"] .ficha-cliente').click();
-  await esperar(550);
-  conferir('a ficha da demanda abre', texto('#gaveta'), (t) => t.includes('Comentários') && t.includes('Arquivos'));
-  // Aprovação (item 8): a seção de versões existe e explica o que falta. Subir arte de
-  // verdade abre o seletor de arquivo do macOS, que não dá para dirigir daqui.
-  conferir('versões na ficha', texto('#gaveta'), (t) => t.includes('Versões e aprovação') && t.includes('Nenhuma arte guardada'));
+  conferir('as tarefas do roteiro', cartoes('a-fazer').length, 8);
 
-  const caixaDescricao = gaveta().querySelector('textarea');
+  cartoes('a-fazer')[0].click();
+  await quando(() => !gaveta().hidden);
+  conferir('a ficha da tarefa abre', texto('#gaveta'), (t) => t.includes('Comentários') && t.includes('Arquivos'));
+  // Subir arte de verdade abre o seletor de arquivo do sistema, que não dá para dirigir daqui.
+  conferir('versões na ficha', texto('#gaveta'), (t) => t.includes('Versões e artes') && t.includes('Nenhuma arte guardada'));
+  conferir('quem faz aparece uma vez só', [...gaveta().querySelectorAll('label')].filter((x) => /Quem faz|Responsável/.test(x.textContent)).length, 1);
+
+  const caixaDescricao = parte('Texto e detalhes').querySelector('textarea');
   caixaDescricao.value = 'rascunho que não pode se perder';
   caixaDescricao.dispatchEvent(new Event('input'));
-  await esperar(330);
+  await esperar(400);
   document.querySelector('.fundo-gaveta').click();
-  await esperar(330);
-  document.querySelector('.coluna[data-etapa="a-fazer"] .ficha-cliente').click();
-  await esperar(550);
-  conferir('o rascunho voltou ao reabrir a ficha', gaveta().querySelector('textarea').value, 'rascunho que não pode se perder');
-  conferir('e a ficha avisa que recuperou', texto('#gaveta'), (t) => t.includes('Recuperei o que você estava escrevendo'));
-  // Há dois "Salvar" na ficha (o do responsável e o da demanda): pegar o da seção certa.
-  botao([...gaveta().querySelectorAll('.secao-gaveta')].find((x) => (x.querySelector('h3') || {}).textContent === 'A demanda'), 'Salvar').click();
-  await esperar(990);
-  conferir('a demanda foi salva', avisos(), (t) => /Demanda salva|erro/i.test(t) ? /Demanda salva/.test(t) : 'sem aviso: ' + t);
+  await esperar(200);
+  cartoes('a-fazer')[0].click();
+  await quando(() => !gaveta().hidden);
+  conferir('o rascunho voltou ao reabrir a ficha', parte('Texto e detalhes').querySelector('textarea').value, 'rascunho que não pode se perder');
+  conferir('e a ficha avisa que recuperou, já aberta ali', parte('Texto e detalhes'), (x) => x.open && x.textContent.includes('Recuperei o que você estava escrevendo'));
+
+  // Trocar a etapa com texto por salvar: nada se perde, e a ficha não empilha sobre si mesma.
+  gaveta().querySelector('[data-solto="comentario"]').value = 'comentário pela metade';
+  const tarefaDaVez = texto('#gaveta h2');
+  mudarCampo(campoDe('etapa'), 'fazendo');
+  await quando(() => col('fazendo') && cartoes('fazendo').length === 1 && texto('.passo').includes('Subir a arte'));
+  conferir('a tarefa mudou de coluna', cartoes('fazendo').length, 1);
+  conferir('a mesma ficha, sem Voltar', texto('#gaveta h2') === tarefaDaVez && semVoltar(), true);
+  conferir('o texto por salvar atravessou a troca de etapa', parte('Texto e detalhes').querySelector('textarea').value, 'rascunho que não pode se perder');
+  conferir('e o comentário também', gaveta().querySelector('[data-solto="comentario"]').value, 'comentário pela metade');
+  parte('Texto e detalhes').querySelector('input[type="text"]').value = 'Logo com outro nome';
+  botao(parte('Texto e detalhes'), 'Salvar').click();
+  await quando(() => texto('#gaveta h2') === 'Logo com outro nome');
+  conferir('a tarefa foi salva', avisos(), (t) => /Tarefa salva|erro/i.test(t) ? /Tarefa salva/.test(t) : 'sem aviso: ' + t);
+  conferir('trocar o título também não empilha', texto('#gaveta h2') === 'Logo com outro nome' && semVoltar(), true);
   conferir('o rascunho foi embora depois de salvar', Object.keys(localStorage).filter((k) => k.startsWith('rascunho:')).join(' '), '');
-  document.querySelector('.coluna[data-etapa="a-fazer"] .ficha-cliente').click();
-  await esperar(550);
-  conferir('depois de salvar, o aviso some', texto('#gaveta'), (t) => !t.includes('Recuperei o que você estava escrevendo'));
-  conferir('e o texto salvo está lá', gaveta().querySelector('textarea').value, 'rascunho que não pode se perder');
+  conferir('e o texto salvo está lá', parte('Texto e detalhes').querySelector('textarea').value, 'rascunho que não pode se perder');
 
-  botao([...gaveta().querySelectorAll('.secao-gaveta')][0], 'Fazendo').click();
-  await esperar(825);
-  conferir('a demanda mudou de coluna', document.querySelectorAll('.coluna[data-etapa="fazendo"] .ficha-cliente').length, 1);
+  // Quem faz: um nome livre, sem cadastro na equipe
+  mudarCampo(campoDe('quem'), '#outra');
+  const nomeLivre = gaveta().querySelector('[aria-label="O nome de quem faz"]');
+  conferir('"Outra pessoa" pede o nome', nomeLivre.closest('label').hidden, false);
+  mudarCampo(nomeLivre, 'Gráfica do Cais');
+  await quando(() => col('fazendo').textContent.includes('Gráfica do Cais'));
+  conferir('o nome livre fica na tarefa', col('fazendo').textContent, (t) => t.includes('Gráfica do Cais'));
+  const custo = parte('Texto e detalhes').querySelector('[inputmode="decimal"]');
+  custo.value = '80,50';
+  botao(parte('Texto e detalhes'), 'Salvar').click();
+  await quando(() => parte('Texto e detalhes').querySelector('.resumo'));
+  conferir('salvar o valor não apaga o nome livre', gaveta().querySelector('[aria-label="O nome de quem faz"]').value, 'Gráfica do Cais');
+  conferir('o valor com vírgula entrou', parte('Texto e detalhes').textContent, (t) => t.includes('80,50'));
+  botao(parte('Comentários'), 'Comentar').click();
+  await quando(() => parte('Comentários').querySelector('.conversa'));
+  conferir('o comentário entrou e o campo esvaziou', parte('Comentários').querySelector('.conversa').textContent.includes('comentário pela metade') && gaveta().querySelector('[data-solto="comentario"]').value === '', true);
+  document.querySelector('.fundo-gaveta').click();
 
-  // "Nova demanda" perguntava com prompt(), que o Electron não tem — o botão não fazia nada.
-  botao(document.querySelector('.acoes-cabeca'), 'Nova demanda').click();
-  await esperar(495);
+  botao(document.querySelector('.acoes-cabeca'), 'Nova tarefa').click();
+  await esperar(200);
   conferir('a ficha inteira abre de uma vez', texto('#gaveta'), (t) => t.includes('Descrição') && t.includes('Prazo') && t.includes('Prioridade'));
   gaveta().querySelector('input[type="text"]').value = 'Peça extra pedida na reunião';
   gaveta().querySelector('textarea').value = 'o que precisa ter nessa peça';
   botao(gaveta(), 'Cadastrar').click();
-  await esperar(825);
-  conferir('a demanda nova entrou no quadro', texto('.coluna[data-etapa="a-fazer"]'), (t) => t.includes('Peça extra pedida na reunião'));
-  conferir('o responsável padrão tem nome', texto('.coluna[data-etapa="a-fazer"]'), (t) => t.includes('Alex'));
+  await quando(() => col('a-fazer').textContent.includes('Peça extra'));
+  conferir('a tarefa nova entrou no quadro', col('a-fazer').textContent, (t) => t.includes('Peça extra pedida na reunião'));
+  conferir('o responsável padrão tem nome', col('a-fazer').textContent, (t) => t.includes('Alex'));
+  const mala = new DataTransfer();
+  [...cartoes('a-fazer')].find((x) => x.textContent.includes('Peça extra')).dispatchEvent(new DragEvent('dragstart', { dataTransfer: mala, bubbles: true }));
+  col('ajustes').dispatchEvent(new DragEvent('drop', { dataTransfer: mala, bubbles: true, cancelable: true }));
+  await quando(() => cartoes('ajustes').length === 1);
+  conferir('arrastar o cartão muda a etapa', col('ajustes').textContent, (t) => t.includes('Peça extra'));
+
+  // As outras abas do projeto abrem com o que há nelas
+  for (const [aba, frase] of [['Cliente', 'Links mandados'], ['Briefing', 'Novo briefing'], ['Referências', 'Adicionar imagem'], ['Arquivos', 'Gerar documento'], ['Histórico', 'Como andou']]) {
+    abaDoProjeto(aba);
+    conferir('aba ' + aba, texto('.tela'), (t) => t.includes(frase));
+  }
+  abaDoProjeto('Referências');
+  botao(document.querySelector('.tela'), 'Adicionar imagem').click();
+  await esperar(150);
+  conferir('a pergunta curta abre', texto('#gaveta'), (t) => t.includes('O que aproveitar nessa imagem?'));
+  document.querySelector('.fundo-gaveta').click();
+  abaDoProjeto('Tarefas');
 
   // ── Delegação: cadastrar designer, atribuir e passar pela revisão interna
-  // O passo acima terminou DENTRO do quadro de um projeto, onde não há abas: volta primeiro.
-  botao(document.querySelector('.acoes-cabeca'), 'Projetos').click();
-  await esperar(660);
-  botao(document.querySelector('.abas'), 'Equipe').click();
-  await esperar(550);
+  document.querySelector('[title="Voltar para Projetos"]').click();
+  await ate('.tabela-nova.projetos');
+  botao(document.querySelector('.barra-da-tela'), 'Equipe').click();
   botao(document.querySelector('.acoes-cabeca'), 'Novo designer').click();
-  await esperar(495);
+  await esperar(200);
   gaveta().querySelector('input[type="text"]').value = 'João Parceiro';
   gaveta().querySelector('input[inputmode="decimal"]').value = '150';
   botao(gaveta(), 'Cadastrar').click();
-  await esperar(825);
+  await quando(() => texto('.tela').includes('João Parceiro'));
   conferir('designer na equipe', texto('.tela'), (t) => t.includes('João Parceiro'));
 
-  document.querySelectorAll('.abas button')[0].click();
-  await esperar(550);
-  document.querySelector('.cartao-contrato').click();
-  await esperar(660);
-  document.querySelector('.coluna[data-etapa="fazendo"] .ficha-cliente').click();
-  await esperar(550);
-  const selectQuem = [...gaveta().querySelectorAll('select')].find((x) => [...x.options].some((op) => op.textContent.includes('João Parceiro')));
-  selectQuem.value = [...selectQuem.options].find((op) => op.textContent.includes('João Parceiro')).value;
-  botao(gaveta(), 'Salvar responsável').click();
-  // com o Mac ocupado, 825 ms não bastavam: espera o resultado, com teto
-  for (let fim = Date.now() + 8000; Date.now() < fim && !texto('.coluna[data-etapa="fazendo"]').includes('João Parceiro'); ) await esperar(250);
-  conferir('a demanda mostra quem faz', texto('.coluna[data-etapa="fazendo"]'), (t) => t.includes('João Parceiro'));
-
-  document.querySelector('.coluna[data-etapa="fazendo"] .ficha-cliente').click();
-  await esperar(550);
-  botao(gaveta(), 'Revisão interna').click();
-  await esperar(825);
-  document.querySelector('.coluna[data-etapa="revisao"] .ficha-cliente').click();
-  await esperar(550);
-  conferir('revisão interna aparece', texto('#gaveta'), (t) => t.includes('Nada vai ao cliente sem passar por aqui'));
+  document.querySelectorAll('.barra-da-tela .abas button')[0].click();
+  document.querySelector('.tabela-nova tbody tr').click();
+  await quando(() => !gaveta().hidden);
+  botao(gaveta(), 'Abrir o projeto').click();
+  await ate('.quadro-novo');
+  const abrirNaColuna = async (etapa) => { fecharGaveta(); cartoes(etapa)[0].click(); await quando(() => !gaveta().hidden); };
+  await abrirNaColuna('fazendo');
+  mudarCampo(campoDe('quem'), [...campoDe('quem').options].find((op) => op.textContent.includes('João Parceiro')).value);
+  await quando(() => col('fazendo').textContent.includes('João Parceiro'));
+  conferir('a tarefa mostra quem faz, e o nome livre saiu', col('fazendo').textContent, (t) => t.includes('João Parceiro') && !t.includes('Gráfica'));
+  await quando(() => texto('.passo').includes('Mandar para a revisão'));
+  botao(gaveta(), 'Mandar para a revisão').click();
+  await quando(() => texto('.passo').includes('Devolver'));
+  conferir('revisão interna aparece', texto('#gaveta'), (t) => t.includes('Nada vai ao cliente antes de você conferir'));
+  botao(gaveta(), 'Devolver para ajuste').click();
+  await esperar(200);
+  gaveta().querySelector('textarea').value = 'O símbolo ficou pesado';
+  botao(gaveta(), 'Devolver').click();
+  await quando(() => cartoes('fazendo').length === 1 && parte('Comentários') && parte('Comentários').textContent.includes('pesado'));
+  conferir('devolver leva o motivo e volta para a ficha', parte('Comentários').textContent.includes('O símbolo ficou pesado') && semVoltar(), true);
+  botao(gaveta(), 'Mandar para a revisão').click();
+  await quando(() => texto('.passo').includes('Aprovar'));
   botao(gaveta(), 'Aprovar e mandar ao cliente').click();
-  await esperar(825);
-  conferir('aprovada foi para o cliente', document.querySelectorAll('.coluna[data-etapa="com-cliente"] .ficha-cliente').length, 1);
+  await quando(() => cartoes('com-cliente').length === 1);
+  conferir('aprovada foi para o cliente', cartoes('com-cliente').length, 1);
+  fecharGaveta();
 
-  responder = (texto) => !/escolher agora os arquivos/.test(texto);
-  botao(document.querySelector('.acoes-cabeca'), 'Finalizar projeto').click();
-  // dois avisos da tela em sequência (pendências e arquivos) antes de finalizar: espera o resultado
-  for (let fim = Date.now() + 8000; Date.now() < fim && !/entregue/.test(avisos()); ) await esperar(250);
-  await esperar(330);
+  // As duas perguntas de apagar levam no botão o que vai sumir
+  const respostas = [];
+  const vigiar = new MutationObserver(() => document.querySelectorAll('.confirmar-caixa .botao:last-child').forEach((b) => { if (respostas[respostas.length - 1] !== b.textContent) respostas.push(b.textContent); }));
+  vigiar.observe(document.body, { childList: true });
+  await abrirNaColuna('ajustes');
+  botao(gaveta(), 'Apagar esta tarefa').click();
+  await quando(() => col('ajustes') && !cartoes('ajustes').length);
+  vigiar.disconnect();
+  conferir('apagar diz o que apaga', respostas.join('|'), 'Apagar esta tarefa|Apagar mesmo assim');
+
+  botao(document.querySelector('.acoes-cabeca'), 'Mais ações').click();
+  await esperar(100);
+  botao(gaveta(), 'Finalizar projeto').click();
+  await quando(() => texto('#gaveta').includes('Antes de finalizar'));
+  conferir('finalizar diz o que falta, em tarefas', texto('#gaveta'), (t) => /8 de 8 tarefas ainda não estão prontas/.test(t));
+  botao(gaveta(), 'Finalizar sem subir').click();
+  await quando(() => /entregue/.test(avisos()));
   conferir('projeto entregue', avisos(), (t) => /entregue/.test(t));
-  conferir('continua no quadro depois de finalizar', texto('.acoes-cabeca'), (t) => t.includes('Reabrir'));
-  responder = () => true;
-  botao(document.querySelector('.acoes-cabeca'), 'Projetos').click();
-  await esperar(660);
+  await quando(() => texto('.resumo-do-projeto').includes('Reabrir'));
+  conferir('continua na página depois de finalizar', texto('.resumo-do-projeto'), (t) => t.includes('Reabrir projeto') && t.includes('Entregue'));
+
+  // Os números que levam à lista: cada filtro abre exatamente o que conta
+  document.querySelector('nav [data-tela="projetos"]').click();
+  await ate('.barra-da-tela');
+  conferir('o menu leva à lista, não ao projeto aberto', texto('.cabeca h1'), 'Projetos');
+  conferir('nenhum aberto, o pet avisa', texto('.nada'), (t) => t.includes('Nenhum projeto aberto'));
+
+  // Base antiga: as tarefas criadas por agente abrem a ficha, e o projeto sem histórico abre a aba
+  for (const [tarefa, titulo] of [['d1', 'Logo principal'], ['d2', 'Copy da capa']]) {
+    await abrirDemanda('pj-antigo', tarefa);
+    conferir('a tarefa antiga abre: ' + tarefa, texto('#gaveta h2') === titulo && Boolean(parte('Texto e detalhes').querySelector('textarea').value), true);
+    fecharGaveta();
+  }
+  await abrirProjeto('pj-antigo');
+  abaDoProjeto('Histórico');
+  conferir('projeto sem histórico abre a aba', texto('.tela'), (t) => t.includes('Nada registrado ainda'));
 
   // ── Mensais: o contrato aparece com a marca certa, e receber baixa o mês
   await naOperacao('Mensais');
@@ -388,11 +489,11 @@ const ROTEIRO = `(async () => {
 
   document.querySelector('nav [data-tela="projetos"]').click();
   await esperar(825);
-  document.querySelectorAll('.abas button')[0].click();
-  await esperar(660);
-  [...document.querySelectorAll('.filtros button')].find((b) => b.textContent.trim() === 'Todos').click();
-  await esperar(990);
-  conferir('o filtro Todos mostra o projeto concluído', document.querySelectorAll('.cartao-contrato').length, (n) => n >= 1);
+  for (const filtro of ['todos', 'concluidos']) {
+    document.querySelector('[data-foco="filtro-' + filtro + '"]').click();
+    conferir('o filtro ' + filtro + ' mostra o projeto entregue, e o número confere', document.querySelectorAll('.tabela-nova tbody tr').length, Number(document.querySelector('[data-foco="filtro-' + filtro + '"] b').textContent) || 'zero');
+  }
+  conferir('o foco fica no filtro escolhido depois de redesenhar', (document.querySelector('[data-foco="filtro-todos"]').focus(), document.activeElement.click(), document.activeElement.dataset.foco), 'filtro-todos');
 
   const luz = (cor) => {
     const [r, g, b] = cor.match(/\\d+/g).slice(0, 3).map((v) => {
@@ -461,12 +562,21 @@ const ROTEIRO = `(async () => {
   await esperar(800);
   conferir('volta ao calendário, agora com o botão', texto('.nada'), (t) => t.includes('Criar meu Instagram'));
   botao(document.querySelector('.nada'), 'Criar meu Instagram').click();
-  await ate('.coluna[data-etapa="a-fazer"]');
+  await ate('.resumo-do-projeto');
   await noCalendario();
   conferir('projeto sem post leva ao projeto', texto('.nada'), (t) => t.includes('Abrir o projeto'));
   botao(document.querySelector('.nada'), 'Abrir o projeto').click();
-  await ate('.coluna[data-etapa="a-fazer"]');
-  botao(document.querySelector('.acoes-cabeca'), 'Nova demanda').click();
+  await ate('.resumo-do-projeto');
+  conferir('social media oferece o mês e colar', texto('.tela'), (t) => t.includes('Montar o mês') && t.includes('Colar conteúdo'));
+  // Colar conteúdo: o texto respondido tem de chegar a quem perguntou
+  botao(document.querySelector('.tela'), 'Colar conteúdo').click();
+  await esperar(200);
+  gaveta().querySelector('textarea').value = 'Bastidores da gráfica\\nCard 1: a máquina\\nCard 2: a prova de cor';
+  botao(gaveta(), 'Ler').click();
+  await quando(() => texto('#gaveta').includes('Confira antes de cadastrar'));
+  conferir('colar conteúdo chega à conferência', gaveta().querySelector('input[type="text"]').value, (t) => t.includes('Bastidores da gráfica'));
+  fecharGaveta();
+  botao(document.querySelector('.acoes-cabeca'), 'Nova tarefa').click();
   await esperar(400);
   gaveta().querySelector('input[type="text"]').value = 'O rótulo no papel de pão';
   gaveta().querySelector('input[type="date"]').value = '2026-09-17';
@@ -506,7 +616,7 @@ const ROTEIRO = `(async () => {
   conferir('na semana, postado e sem falta', post('papel de pão').textContent, (t) => t.includes('Postado') && !t.includes('Falta'));
   botao(gaveta(), 'Abrir a tarefa do post').click();
   await esperar(600);
-  conferir('a ficha inteira, com o Voltar', texto('#gaveta'), (t) => t.includes('Versões e aprovação') && Boolean(gaveta().querySelector('[title="Voltar"]')));
+  conferir('a ficha inteira, com o Voltar', texto('#gaveta'), (t) => t.includes('Versões e artes') && Boolean(gaveta().querySelector('[title="Voltar"]')));
   const daFicha = await (async () => { await ate('#gaveta .postar textarea'); return gaveta().querySelector('.postar textarea'); })();
   daFicha.value = 'Mudou na ficha.';
   daFicha.dispatchEvent(new Event('input'));

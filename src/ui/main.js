@@ -377,6 +377,7 @@ const canais = {
     const base = abrir();
     const hoje = tempo.hoje();
     return {
+      hoje,
       lista: projetos.listar(base, { status: status === undefined ? 'aberto' : status, hoje }).map((p) => ({
         ...p,
         ...briefingsNaFicha(base, p),

@@ -55,6 +55,7 @@ const ENTRARAM = {
   bielEspaco: 'o angeloiaEspaco com o nome novo',
   bielEstado: 'o angeloiaEstado com o nome novo',
   bielPublicar: 'o angeloiaPublicar com o nome novo',
+  projetoDinheiro: 'a gaveta "Dinheiro do projeto": o canal existia e nenhuma tela o mostrava',
 };
 
 function chamados(fonte) {
