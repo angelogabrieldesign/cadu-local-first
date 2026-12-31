@@ -868,7 +868,7 @@ async function cmdProposta([sub, ...resto]) {
     });
     acoes.atualizarAReceber(base, store);
     store.salvar(base);
-    console.log(`\n✓ ${valorDe(o.parte) || 'sinal'} registrado em ${r.p.numero}${r.recebido.somado ? ` · ${real(r.recebido.somado)} de ${real(r.recebido.total)}` : ''}`);
+    console.log(`\n✓ ${valorDe(o.parte) || 'sinal'} registrado em ${r.p.numero}${r.recebido.abatido && r.recebido.total ? ` · ${real(r.recebido.abatido)} de ${real(r.recebido.total)}` : ''}`);
     console.log(`  briefing no ar: ${r.pub.url}\n`);
     console.log(`${r.mensagem.texto}\n`);
     if (process.platform === 'darwin') {

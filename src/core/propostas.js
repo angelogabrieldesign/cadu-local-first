@@ -343,7 +343,15 @@ function recebido(p) {
   const pagos = p.pagamentos || [];
   const total = p.escolha ? p.escolha.unico : faixa(p).de || 0;
   const somado = pagos.reduce((s, x) => s + (x.valor || 0), 0);
-  const quitado = pagos.some((x) => x.parte === 'final' || x.parte === 'avista') || (total > 0 && somado >= total);
+  // Mensalidade não abate o valor único: são duas contas (ver totalDaEscolha). A exceção é a proposta
+  // só mensal fechada por conversa, em que o próprio total é a mensalidade.
+  const soMensal = !p.escolha && p.opcoes.length > 0 && p.opcoes.every((o) => o.recorrencia === 'mensal');
+  const abatem = pagos.filter((x) => soMensal || x.parte !== 'mensalidade');
+  const abatido = Math.round(abatem.reduce((s, x) => s + (x.valor || 0), 0) * 100) / 100;
+  const quitado = pagos.some((x) => x.parte === 'final' || x.parte === 'avista') || (total > 0 && abatido >= total);
+  // Fechada por conversa com mais de um preço, o total acima é o da opção mais barata, e pagamento sem
+  // valor não diz quanto abateu: nos dois casos o que falta é palpite, e palpite não vai para o cliente.
+  const umPrecoSo = p.opcoes.length === 1 && !(p.adicionais || []).length && p.formato !== 'direta';
   return {
     pagamentos: pagos,
     // Começou: qualquer entrada destrava o briefing, seja o sinal ou o pagamento inteiro.
@@ -353,7 +361,9 @@ function recebido(p) {
     somado: Math.round(somado * 100) / 100,
     total,
     // O que falta receber. Sem valor lançado, cai no que a proposta esperava.
-    restante: quitado ? 0 : Math.round(Math.max(0, total - somado) * 100) / 100,
+    restante: quitado ? 0 : Math.round(Math.max(0, total - abatido) * 100) / 100,
+    abatido,
+    sabeOResto: Boolean(p.escolha || umPrecoSo) && abatem.every((x) => x.valor),
   };
 }
 

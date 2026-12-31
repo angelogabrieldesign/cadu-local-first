@@ -81,7 +81,7 @@ function alvo(base, { numero, clienteId }) {
   if (numero) {
     const p = propostas.buscar(base, numero);
     const r = p.status === 'aprovada' ? propostas.recebido(p) : null;
-    return { nome: p.cliente.nome, contato: followup.contatoDe(base, p), pedido: `proposta ${p.numero}`, sugerido: r && !r.quitado && r.restante > 0 ? r.restante : null };
+    return { nome: p.cliente.nome, contato: followup.contatoDe(base, p), pedido: `proposta ${p.numero}`, sugerido: r && r.sabeOResto && !r.quitado && r.restante > 0 ? r.restante : null };
   }
   if (clienteId) {
     const c = clientes.buscar(base, clienteId);
