@@ -2164,7 +2164,7 @@ async function cmdProjeto([sub, ...resto]) {
     const m = projetos.margem(base, projeto.id);
     console.log(`\n  ${projeto.nome}  ·  proposta ${p.numero}\n`);
     console.log(`  total       ${real(r.total)}`);
-    console.log(`  recebido    ${real(r.somado)}${r.quitado ? '  ✓ quitado' : ''}`);
+    console.log(`  recebido    ${real(r.abatido)}${r.quitado ? '  ✓ quitado' : ''}`);
     console.log(`  pendente    ${real(r.restante)}`);
     if (m.custo) console.log(`  terceiros   ${real(m.custo)}  → margem ${real(m.margem)}${m.porcento === null ? '' : ` (${m.porcento}%)`}`);
     if ((p.pagamentos || []).length) {

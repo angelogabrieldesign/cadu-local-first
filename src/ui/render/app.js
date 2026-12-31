@@ -1055,7 +1055,7 @@ function contaDoRecebimento(p) {
   const [so] = p.opcoes.length === 1 && !p.adicionais.length && p.formato !== 'direta' ? p.opcoes : [];
   const fechado = p.escolha || (so && so.valor ? (so.recorrencia === 'mensal' ? { unico: 0, mensal: so.valor } : { unico: so.valor, mensal: 0 }) : null);
   // pagamento lançado sem valor: não dá para saber quanto falta
-  const sabeOResto = Boolean(fechado && fechado.unico) && r.pagamentos.every((x) => x.valor);
+  const sabeOResto = Boolean(fechado && fechado.unico) && r.sabeOResto;
   const resto = sabeOResto ? r.restante : 0;
   return {
     sabeOResto,

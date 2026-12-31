@@ -103,6 +103,8 @@ test('o pagamento só vem preenchido quando o app sabe o valor: um clique não g
   const semValor = ver({ escolha: { unico: 1000, mensal: 0 }, pagamentos: [{ parte: 'sinal', valor: null }] });
   assert.deepEqual([semValor.sugerido.final, semValor.falta], [0, 'confira'], 'sinal antigo sem valor: não sugere o total inteiro');
   assert.equal(ver({ escolha: { unico: 1000, mensal: 0 }, pagamentos: [{ parte: 'sinal', valor: 500 }] }).sugerido.final, 500);
+  const mista = ver({ escolha: { unico: 1000, mensal: 300 }, pagamentos: [{ parte: 'sinal', valor: 500 }, { parte: 'mensalidade', valor: null }] });
+  assert.deepEqual([mista.sugerido.final, mista.falta], [500, 'R$ 500']);
   assert.equal(ver({ pagamentos: [{ parte: 'avista', valor: 700 }] }).falta, 'R$ 0');
 });
 
