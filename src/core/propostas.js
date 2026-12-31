@@ -351,7 +351,7 @@ function recebido(p) {
   const quitado = pagos.some((x) => x.parte === 'final' || x.parte === 'avista') || (total > 0 && abatido >= total);
   // Fechada por conversa com mais de um preço, o total acima é o da opção mais barata, e pagamento sem
   // valor não diz quanto abateu: nos dois casos o que falta é palpite, e palpite não vai para o cliente.
-  const umPrecoSo = p.opcoes.length === 1 && !(p.adicionais || []).length && p.formato !== 'direta';
+  const umPrecoSo = p.opcoes.length === 1 && p.opcoes[0].recorrencia !== 'mensal' && !(p.adicionais || []).length && p.formato !== 'direta';
   const totalCerto = Boolean(p.escolha || umPrecoSo) && total > 0;
   const sabeOResto = totalCerto && abatem.every((x) => x.valor);
   // Paga de verdade: a conta fecha, ou ele marcou que recebeu o restante ou tudo.

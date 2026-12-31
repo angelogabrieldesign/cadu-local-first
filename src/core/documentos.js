@@ -149,8 +149,9 @@ function recibo(base, projetoId, { indice = null, valor: dito = null, hoje = tem
   if (!p) throw new Error(`essa proposta tem ${pagamentos.length} pagamentos — diga um número entre 1 e ${pagamentos.length}`);
 
   const PARTES = { sinal: 'sinal (50%)', avista: 'pagamento à vista', final: 'saldo final', mensalidade: 'mensalidade' };
-  const conta = propostas.recebido(proposta);
-  const valor = valorDoPagamento(proposta, conta, p, dito);
+  const valor = valorDoPagamento(proposta, propostas.recebido(proposta), p, dito);
+  // A situação conta com o valor deste recibo, inclusive quando ele foi escrito agora.
+  const conta = propostas.recebido({ ...proposta, pagamentos: pagamentos.map((x) => (x === p ? { ...x, valor } : x)) });
 
   // Com o total ou um pagamento incerto, o recibo prova só o que entrou e não diz quanto falta.
   // "Restante" abaixo do que faltava pode ser desconto ou parcela: o app não sabe, e o recibo se cala.

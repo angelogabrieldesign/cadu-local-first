@@ -64,6 +64,13 @@ test('cobrar o restante: preço estimado ou a consultar não trava a cobrança, 
   assert.equal(resto({ opcoes: [opcao('Gestão', 900, 'mensal')], escolha: { opcao: 'Gestão', unico: 0, mensal: 900 }, pagamentos: [pago('sinal', 450)] }), false, 'só mensal');
 });
 
+test('mensal fechada por conversa: a mensalidade não é o total de um projeto', () => {
+  const dados = { opcoes: [opcao('Gestão', 900, 'mensal')], pagamentos: [pago('sinal', 450)] };
+  assert.equal(propostas.recebido(base(dados).propostas[0]).totalCerto, false);
+  assert.equal(cobrar(dados).mensagem, null);
+  assert.deepEqual(recibo(dados), ['R$ 450,00', null]);
+});
+
 test('recibo: o valor registrado manda, e a situação só aparece quando é certa', () => {
   assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 500)] }), ['R$ 500,00', 'Ainda em aberto: R$ 500,00 de R$ 1.000,00.']);
   assert.deepEqual(recibo({ opcoes: DUAS, pagamentos: [pago('sinal', 900)] }), ['R$ 900,00', null], 'fechada por conversa: não diz quanto falta');
@@ -88,6 +95,8 @@ test('recibo de pagamento sem valor: só o que sai da conta, e o resto ele escre
   }
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null), pago('final', null)] }), SEM_VALOR);
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '0' }), /maior que zero/);
+  assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('final', null)] }, { valor: '300' }), ['R$ 300,00', null], 'o valor escrito agora também conta na situação');
+  assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '400' }), ['R$ 400,00', 'Ainda em aberto: R$ 600,00 de R$ 1.000,00.']);
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('sinal', null)] }), SEM_VALOR, 'segundo sinal sem valor: não é metade de novo');
   assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 1000), pago('sinal', null)] }, { indice: 1 }), ['R$ 1.000,00', null]);
 });
