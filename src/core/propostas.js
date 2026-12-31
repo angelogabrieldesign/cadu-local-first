@@ -343,9 +343,10 @@ function recebido(p) {
   const pagos = p.pagamentos || [];
   const total = p.escolha ? p.escolha.unico : faixa(p).de || 0;
   const somado = pagos.reduce((s, x) => s + (x.valor || 0), 0);
-  // Mensalidade não abate o valor único: são duas contas (ver totalDaEscolha). Sem escolha (fechada por
-  // conversa) o total acima pode ser a própria mensalidade, e aí ela abate, senão nunca ficaria paga.
-  const abatem = p.escolha ? pagos.filter((x) => x.parte !== 'mensalidade') : pagos;
+  // Mensalidade não abate o valor único: são duas contas (ver totalDaEscolha). Fechada por conversa com
+  // opção mensal, o total acima pode ser a própria mensalidade, e aí ela abate, senão nunca ficaria paga.
+  const podeSerMensal = !p.escolha && p.opcoes.some((o) => o.recorrencia === 'mensal');
+  const abatem = podeSerMensal ? pagos : pagos.filter((x) => x.parte !== 'mensalidade');
   const abatido = Math.round(abatem.reduce((s, x) => s + (x.valor || 0), 0) * 100) / 100;
   const quitado = pagos.some((x) => x.parte === 'final' || x.parte === 'avista') || (total > 0 && abatido >= total);
   // Fechada por conversa com mais de um preço, o total acima é o da opção mais barata, e pagamento sem

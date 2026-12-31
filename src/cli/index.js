@@ -2166,6 +2166,7 @@ async function cmdProjeto([sub, ...resto]) {
     console.log(`  total       ${real(r.total)}`);
     console.log(`  recebido    ${real(r.abatido)}${r.quitado ? '  ✓ quitado' : ''}`);
     console.log(`  pendente    ${real(r.restante)}`);
+    if (r.somado > r.abatido) console.log(`  mensalidade ${real(r.somado - r.abatido)} recebido à parte`);
     if (m.custo) console.log(`  terceiros   ${real(m.custo)}  → margem ${real(m.margem)}${m.porcento === null ? '' : ` (${m.porcento}%)`}`);
     if ((p.pagamentos || []).length) {
       console.log('\n  pagamentos:');

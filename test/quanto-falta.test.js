@@ -22,6 +22,7 @@ test('mensalidade paga não abate o valor único', () => {
   assert.deepEqual(conta({ ...MISTA, pagamentos: [pago('mensalidade', 1000)] }), { falta: 1000, quitado: false, somado: 1000, pix: 1000 });
   assert.deepEqual(conta({ ...MISTA, pagamentos: [pago('sinal', 500), pago('mensalidade', null)] }), { falta: 500, quitado: false, somado: 500, pix: 500 });
   assert.equal(conta({ ...MISTA, pagamentos: [pago('sinal', 500), pago('mensalidade', 300), pago('sinal', 500)] }).quitado, true);
+  assert.equal(conta({ opcoes: [opcao('Site', 1000)], pagamentos: [pago('sinal', 500), pago('mensalidade', 300)] }).falta, 500, 'por conversa, com um preço único só');
 });
 
 test('só o adicional é valor único: a mensalidade paga não quita o adicional', () => {
@@ -55,4 +56,5 @@ test('`projeto dinheiro`: total, recebido e pendente são do valor único e fech
   const saida = execFileSync(process.execPath, [path.join(__dirname, '..', 'src', 'cli', 'index.js'), 'projeto', 'dinheiro', 'pj1'], { encoding: 'utf8', env: { ...process.env, DESIGN_DIR_DADOS: dir } });
   assert.match(saida, /recebido\s+R\$\s*500,00/);
   assert.match(saida, /pendente\s+R\$\s*500,00/);
+  assert.match(saida, /mensalidade\s+R\$\s*300,00 recebido à parte/);
 });
