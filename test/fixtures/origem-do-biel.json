@@ -1,9 +1,9 @@
 {
   "contrato": "angeloia-origem",
   "versao": 1,
-  "demanda": { "de": "app-design", "id": "design-pj1-d2", "noBiel": "ad:aurora:design-pj1-d2" },
-  "espaco": "aurora",
-  "cliente": { "slug": "padariaaurora", "nome": "Padaria Aurora" },
+  "demanda": { "de": "app-design", "id": "design-pj1-d2", "noBiel": "ad:exemplo:design-pj1-d2" },
+  "espaco": "exemplo",
+  "cliente": { "slug": "padaria-exemplo", "nome": "Padaria Exemplo" },
   "formato": "carrossel",
   "data": "2026-08-18",
   "titulo": "A massa descansa 24 horas",
