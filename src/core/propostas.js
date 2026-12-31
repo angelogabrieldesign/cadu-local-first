@@ -363,6 +363,7 @@ function recebido(p) {
     // O que falta receber. Sem valor lançado, cai no que a proposta esperava.
     restante: quitado ? 0 : Math.round(Math.max(0, total - abatido) * 100) / 100,
     abatido,
+    totalCerto: Boolean(p.escolha || umPrecoSo),
     sabeOResto: Boolean(p.escolha || umPrecoSo) && abatem.every((x) => x.valor),
   };
 }

@@ -358,13 +358,17 @@ async function registrarPagamento(base, numero, { nuvem, marca, parte = 'sinal',
 /**
  * "Material aprovado": a mensagem que cobra o restante.
  */
-function cobrarSaldo(base, numero, { marca, hoje = tempo.hoje() }) {
+function cobrarSaldo(base, numero, { marca, valor = null, hoje = tempo.hoje() }) {
   const p = propostas.buscar(base, numero);
   if (p.status !== 'aprovada') throw new Error(`a proposta ${p.numero} ainda não foi fechada`);
   const r = propostas.recebido(p);
   if (r.quitado) throw new Error(`${p.numero} já está paga — não há saldo a cobrar`);
-  const mensagem = followup.paraProposta(base, { ...p, saldo: r.restante }, { marca, hoje, tipo: 'saldo' });
-  return { p, recebido: r, mensagem };
+  // Sem saber quanto falta, não há mensagem até ele dizer o valor: ela vai para o cliente.
+  const dito = valor === null || String(valor).trim() === '' ? null : servicos.lerValor(valor);
+  if (dito !== null && dito <= 0) throw new Error('diga quanto falta receber');
+  const saldo = dito !== null ? dito : r.sabeOResto ? r.restante : null;
+  const mensagem = saldo === null ? null : followup.paraProposta(base, { ...p, saldo }, { marca, hoje, tipo: 'saldo' });
+  return { p, recebido: r, saldo, mensagem };
 }
 
 /**

@@ -882,8 +882,9 @@ async function cmdProposta([sub, ...resto]) {
 
   // Material aprovado: a mensagem que cobra os 50% restantes.
   if (sub === 'saldo') {
-    const r = acoes.cobrarSaldo(carregarBase(), soltos[0], { marca: MARCA });
-    console.log(`\n  falta receber ${real(r.recebido.restante)} de ${real(r.recebido.total)}\n`);
+    const r = acoes.cobrarSaldo(carregarBase(), soltos[0], { marca: MARCA, valor: valorDe(o.valor) });
+    if (!r.mensagem) throw new Error(`o app não sabe quanto falta nesta proposta. Diga: proposta saldo ${soltos[0]} --valor 900`);
+    console.log(`\n  falta receber ${real(r.saldo)}\n`);
     console.log(`${r.mensagem.texto}\n`);
     if (process.platform === 'darwin') {
       execFileSync('pbcopy', { input: r.mensagem.texto });
@@ -968,7 +969,7 @@ const AJUDA = `
   proposta numeros                                       funil: enviadas, aprovadas, conversão, valores
   proposta a-receber                                     o que está previsto entrar, por mês (gravado num arquivo à parte)
   proposta confirmar <número> [--fechou-por-fora]        confirma o aceite recebido
-  proposta saldo <número>                                material aprovado: cobra o que falta
+  proposta saldo <número> [--valor 900]                    material aprovado: cobra o que falta
   pix --proposta <número> --v 80 [--ref "sinal de 50%"] [--abrir]   cobra no Pix pelo WhatsApp, em qualquer etapa
   pix --cliente <id> --v 150                             o Pix direto do cliente (venda sem proposta)
   proposta pagamento <número> [--parte sinal|avista|final] [--valor 375,00]
@@ -1136,7 +1137,7 @@ const AJUDA = `
   documento lista                                        o que o app monta a partir da base
   documento entrega <projeto>                            o que foi entregue e onde está
   documento relatorio <projeto> [--mes 2026-10]          o mês do cliente, em números
-  documento recibo <projeto> [--pagamento 1]             comprovante de um pagamento
+  documento recibo <projeto> [--pagamento 1] [--valor 500]  comprovante de um pagamento
   documento resumo <projeto>                             uso interno: venda, custo, margem
                --ver mostra no terminal em vez de abrir o arquivo
 
@@ -2884,6 +2885,7 @@ function cmdDocumento([sub, ...resto]) {
     marca: MARCA,
     mes: valorDe(o.mes) || undefined,
     indice: o.pagamento ? Number(valorDe(o.pagamento)) : undefined,
+    valor: valorDe(o.valor),
   });
 
   if (o.ver) {

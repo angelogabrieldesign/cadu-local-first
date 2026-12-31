@@ -4,6 +4,7 @@ const tempo = require('./tempo');
 const projetos = require('./projetos');
 const clientes = require('./clientes');
 const propostas = require('./propostas');
+const servicos = require('./servicos');
 const aprovacao = require('./aprovacao');
 const contratos = require('./contratos');
 
@@ -112,8 +113,33 @@ function relatorio(base, projetoId, { mes = tempo.mesAtual(), hoje = tempo.hoje(
   };
 }
 
+/**
+ * De quanto foi um pagamento. O valor registrado manda. Quando ele marcou "recebi" sem escrever quanto,
+ * só vale o que sai da conta: o sinal é a metade do fechado (regra dele), o restante é o que os outros
+ * não cobriram. Sem conta certa, o recibo pede o valor: é um comprovante, e vai para o cliente.
+ */
+function valorDoPagamento(proposta, conta, pago, dito = null) {
+  const escrito = dito === null || String(dito).trim() === '' ? null : servicos.lerValor(dito);
+  if (pago.valor) {
+    if (escrito !== null && escrito !== pago.valor) throw new Error(`este pagamento está registrado com ${real(pago.valor)}: o recibo sai com esse valor`);
+    return pago.valor;
+  }
+  if (escrito) return escrito;
+  const outros = conta.pagamentos.filter((x) => x !== pago && x.parte !== 'mensalidade');
+  const soma = outros.reduce((s, x) => s + (x.valor || 0), 0);
+  const mensal = proposta.escolha ? proposta.escolha.mensal : proposta.opcoes.length === 1 && proposta.opcoes[0].recorrencia === 'mensal' ? proposta.opcoes[0].valor : 0;
+  const total = conta.totalCerto ? conta.total : 0;
+  let valor = 0;
+  if (pago.parte === 'mensalidade') valor = mensal || 0;
+  else if (pago.parte === 'sinal' && !outros.length) valor = total / 2;
+  else if (outros.every((x) => x.valor) && (pago.parte !== 'sinal' || outros.some((x) => x.parte === 'final'))) valor = total - soma;
+  valor = Math.round(valor * 100) / 100;
+  if (valor > 0) return valor;
+  throw new Error('este pagamento foi registrado sem o valor, e o app não sabe de quanto foi. Escreva o valor recebido para gerar o recibo');
+}
+
 /** O recibo de um pagamento que já entrou. */
-function recibo(base, projetoId, { indice = null, hoje = tempo.hoje() } = {}) {
+function recibo(base, projetoId, { indice = null, valor: dito = null, hoje = tempo.hoje() } = {}) {
   const { projeto, cliente, para, proposta } = dadosDoProjeto(base, projetoId);
   const pagamentos = (proposta && proposta.pagamentos) || [];
   if (!pagamentos.length) throw new Error('não há pagamento registrado nesta proposta — registre o recebimento antes de emitir o recibo');
@@ -123,7 +149,11 @@ function recibo(base, projetoId, { indice = null, hoje = tempo.hoje() } = {}) {
 
   const PARTES = { sinal: 'sinal (50%)', avista: 'pagamento à vista', final: 'saldo final', mensalidade: 'mensalidade' };
   const conta = propostas.recebido(proposta);
-  const valor = p.valor !== null && p.valor !== undefined ? p.valor : p.parte === 'sinal' ? Math.round((conta.total / 2) * 100) / 100 : conta.restante || conta.total;
+  const valor = valorDoPagamento(proposta, conta, p, dito);
+
+  // Com o total ou um pagamento incerto, o recibo prova só o que entrou e não diz quanto falta.
+  const pagouTudo = pagamentos.some((x) => x.parte === 'final' || x.parte === 'avista') || (conta.totalCerto && conta.quitado);
+  const situacao = !conta.total ? null : pagouTudo ? 'Quitado.' : conta.sabeOResto ? `Ainda em aberto: ${real(conta.restante)} de ${real(conta.total)}.` : null;
 
   return {
     titulo: 'Recibo',
@@ -134,7 +164,7 @@ function recibo(base, projetoId, { indice = null, hoje = tempo.hoje() } = {}) {
       { titulo: 'A quantia de', texto: `${real(valor)} — ${PARTES[p.parte] || p.parte || 'pagamento'}` },
       { titulo: 'Referente a', texto: `${projeto.nome}${proposta ? ` · proposta ${proposta.numero}` : ''}` },
       { titulo: 'Recebido em', texto: tempo.curtaComAno(String(p.em || hoje).slice(0, 10)) },
-      conta.total ? { titulo: 'Situação', texto: conta.quitado ? 'Quitado.' : `Ainda em aberto: ${real(conta.restante)} de ${real(conta.total)}.` } : null,
+      situacao ? { titulo: 'Situação', texto: situacao } : null,
     ].filter(Boolean),
     rodape: 'Este recibo é emitido em uma via, para o pagador.',
   };

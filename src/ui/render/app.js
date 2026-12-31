@@ -247,6 +247,28 @@ function botoesFollowup(f, ler = () => f.texto, tamanho = 'pequeno') {
   return h('div', { class: 'botoes', style: { 'margin-top': '8px' } }, zap, copiar);
 }
 
+/**
+ * A mensagem que cobra o restante. Quando o app não sabe quanto falta, ela só aparece depois que ele
+ * escreve o valor: vai para o cliente, e um palpite aqui vira cobrança errada.
+ */
+function mensagemDoSaldo(numero, r) {
+  const texto = h('textarea', { rows: 8, value: r.mensagem ? r.mensagem.texto : '', 'aria-label': 'Mensagem para o WhatsApp' });
+  if (r.mensagem) return [texto, botoesFollowup(r.mensagem, () => texto.value)];
+  const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$' });
+  const pronta = h('div', { hidden: true });
+  valor.addEventListener('input', async () => {
+    const pedido = valor.value;
+    let x = null;
+    try { x = pedido.trim() ? await chamar('cobrarSaldo', { numero, valor: pedido }) : null; } catch { x = null; }
+    if (pedido !== valor.value) return; // chegou depois de ele mudar o número
+    pronta.hidden = !x;
+    if (!x) return;
+    texto.value = x.mensagem.texto;
+    pronta.replaceChildren(texto, botoesFollowup(x.mensagem, () => texto.value));
+  });
+  return [h('p', { class: 'dica' }, 'O app não sabe quanto falta nesta proposta. Escreva o valor para a mensagem aparecer.'), h('label', { class: 'campo' }, 'Quanto falta', valor), pronta];
+}
+
 function botaoPix(ids) {
   const b = h('button', { class: 'botao secundario', title: 'Mandar o Pix com o valor pelo WhatsApp' }, icone('dinheiro'), 'Pix');
   b.addEventListener('click', (e) => {
@@ -1251,12 +1273,11 @@ async function abrirProposta(numero, { seAberta = false } = {}) {
     if (cobrar) cobrar.addEventListener('click', () =>
       executar(cobrar, () => chamar('cobrarSaldo', { numero })).then((x) => {
         if (!x) return;
-        const texto = h('textarea', { rows: 8, value: x.mensagem.texto, 'aria-label': 'Mensagem para o WhatsApp' });
         abrirGaveta({
           rotulo: `Proposta ${numero}`,
           titulo: 'Cobrar o restante',
-          subtitulo: `${sabeOResto ? `Falta ${real(x.recebido.restante)} de ${real(x.recebido.total)}.` : 'Confira o valor na mensagem: o app não sabe quanto falta nesta proposta.'} Depois que cair, suba os arquivos e mande a pasta.`,
-          miolo: [grupo('Mensagem para o WhatsApp', [texto, botoesFollowup(x.mensagem, () => texto.value)]), h('div', { class: 'botoes' }, botaoPix({ numero }))],
+          subtitulo: `${x.mensagem ? `Falta ${real(x.recebido.restante)} de ${real(x.recebido.total)}. ` : ''}Depois que cair, suba os arquivos e mande a pasta.`,
+          miolo: [grupo('Mensagem para o WhatsApp', mensagemDoSaldo(numero, x)), h('div', { class: 'botoes' }, botaoPix({ numero }))],
         });
       }));
     const registrar = [
@@ -4278,6 +4299,8 @@ async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
   const tipo = h('select', {}, Object.entries(d.tipos).map(([id, def]) => h('option', { value: id }, `${def.rotulo}${def.interno ? ' (só para você)' : ''}`)));
   const mes = h('input', { type: 'month', value: hojeISO().slice(0, 7) });
   const campoMes = h('label', { class: 'campo', hidden: true }, 'Mês do relatório', mes);
+  const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$' });
+  const campoValor = h('label', { class: 'campo', hidden: true }, 'Valor recebido, se foi registrado sem valor', valor);
   const explica = h('p', { class: 'dica' }, '');
 
   const encher = () => {
@@ -4286,6 +4309,7 @@ async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
   };
   const ajustar = () => {
     campoMes.hidden = tipo.value !== 'relatorio';
+    campoValor.hidden = tipo.value !== 'recibo';
     explica.textContent = PARA_QUE_SERVE[tipo.value] || '';
   };
   cliente.addEventListener('change', encher);
@@ -4295,7 +4319,7 @@ async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
 
   const criar = h('button', { class: 'botao chamar' }, icone('documento'), 'Gerar');
   criar.addEventListener('click', () =>
-    executar(criar, () => chamar('documentoGerar', { projetoId: projeto.value, tipo: tipo.value, mes: tipo.value === 'relatorio' ? mes.value : undefined }),
+    executar(criar, () => chamar('documentoGerar', { projetoId: projeto.value, tipo: tipo.value, mes: tipo.value === 'relatorio' ? mes.value : undefined, valor: tipo.value === 'recibo' ? valor.value : undefined }),
       (r) => `${r.titulo} pronto${r.drive ? ', e já está na pasta do cliente no Drive' : ''}.`).then((r) => r && (fecharGaveta(), recarregar())));
 
   abrirGaveta({
@@ -4307,7 +4331,8 @@ async function abrirGeradorDeDocumento(d, clienteId, projetoId = null) {
       h('label', { class: 'campo' }, 'Projeto', projeto),
       h('label', { class: 'campo' }, 'Documento', tipo),
       explica,
-      campoMes),
+      campoMes,
+      campoValor),
     pe: [criar],
   });
   (projetoId ? tipo : cliente).focus();

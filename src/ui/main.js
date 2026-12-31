@@ -540,12 +540,13 @@ const canais = {
       }),
     };
   },
-  async documentoGerar({ projetoId, tipo, mes }) {
+  async documentoGerar({ projetoId, tipo, mes, valor }) {
     const base = abrir();
     const r = acoes.gerarDocumento(base, tipo, projetoId, {
       dir: path.join(store.diretorioDados(), 'documentos'),
       marca: MARCA,
       mes: mes || undefined,
+      valor: valor || undefined,
     });
 
     const oculta = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { offscreen: true } });
@@ -919,7 +920,7 @@ const canais = {
       return { url: r.pub.url, mensagem: r.mensagem, recebido: r.recebido };
     }),
 
-  cobrarSaldo: ({ numero }) => acoes.cobrarSaldo(abrir(), numero, { marca: MARCA }),
+  cobrarSaldo: ({ numero, valor }) => acoes.cobrarSaldo(abrir(), numero, { marca: MARCA, valor }),
 
   pixSugestao: ({ numero, clienteId }) => pix.sugestao(abrir(), { numero, clienteId }),
   pixPrevia: (dados) => pix.cobranca(abrir(), dados),
