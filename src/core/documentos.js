@@ -155,7 +155,7 @@ function recibo(base, projetoId, { indice = null, valor: dito = null, hoje = tem
   // Com o total ou um pagamento incerto, o recibo prova só o que entrou e não diz quanto falta.
   // "Restante" abaixo do que faltava pode ser desconto ou parcela: o app não sabe, e o recibo se cala.
   const veioMenos = conta.sabeOResto && conta.abatido < conta.total;
-  const pagouTudo = conta.quitado && !veioMenos && (conta.totalCerto || pagamentos.some((x) => x.parte === 'final' || x.parte === 'avista'));
+  const pagouTudo = conta.quitadoCerto && !veioMenos;
   const situacao = !conta.total ? null : pagouTudo ? 'Quitado.' : conta.sabeOResto && !conta.quitado ? `Ainda em aberto: ${real(conta.restante)} de ${real(conta.total)}.` : null;
 
   return {

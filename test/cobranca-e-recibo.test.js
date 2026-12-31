@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const acoes = require('../src/core/acoes');
 const documentos = require('../src/core/documentos');
+const propostas = require('../src/core/propostas');
 
 const MARCA = { nome: 'Estúdio Exemplo' };
 const opcao = (nome, valor, recorrencia = 'unica') => ({ servicoIds: [], nome, valor, precoTabela: valor, recorrencia, blocos: [], prazoDias: 5 });
@@ -47,6 +48,22 @@ test('cobrar o restante: sem saber quanto falta, só há mensagem depois que ele
   }
 });
 
+test('cobrar o restante: preço estimado ou a consultar não trava a cobrança, e venda paga continua travada', () => {
+  const resto = (dados) => propostas.recebido(base(dados).propostas[0]).podeCobrarResto;
+  for (const dados of [{ opcoes: DUAS, pagamentos: [pago('sinal', 1000)] }, { opcoes: [opcao('A consultar', null)], pagamentos: [pago('sinal', null)] }]) {
+    assert.equal(resto(dados), true);
+    assert.equal(cobrar(dados).mensagem, null);
+    assert.match(cobrar(dados, '900').mensagem.texto, /900,00 restantes/);
+  }
+  for (const pagamentos of [[pago('sinal', 1000)], [pago('avista', null)], [pago('sinal', 500), pago('final', null)]]) {
+    assert.equal(resto({ ...UMA, pagamentos }), false);
+    assert.throws(() => cobrar({ ...UMA, pagamentos }, '900'), /já está paga/);
+  }
+  assert.equal(resto({ ...UMA, pagamentos: [] }), false, 'antes do primeiro pagamento não há restante');
+  assert.equal(resto({ ...UMA, pagamentos: [pago('sinal', 500)] }), true);
+  assert.equal(resto({ opcoes: [opcao('Gestão', 900, 'mensal')], escolha: { opcao: 'Gestão', unico: 0, mensal: 900 }, pagamentos: [pago('sinal', 450)] }), false, 'só mensal');
+});
+
 test('recibo: o valor registrado manda, e a situação só aparece quando é certa', () => {
   assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 500)] }), ['R$ 500,00', 'Ainda em aberto: R$ 500,00 de R$ 1.000,00.']);
   assert.deepEqual(recibo({ opcoes: DUAS, pagamentos: [pago('sinal', 900)] }), ['R$ 900,00', null], 'fechada por conversa: não diz quanto falta');
@@ -72,6 +89,7 @@ test('recibo de pagamento sem valor: só o que sai da conta, e o resto ele escre
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null), pago('final', null)] }), SEM_VALOR);
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '0' }), /maior que zero/);
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('sinal', null)] }), SEM_VALOR, 'segundo sinal sem valor: não é metade de novo');
+  assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 1000), pago('sinal', null)] }, { indice: 1 }), ['R$ 1.000,00', null]);
 });
 
 test('na tela, sem saber quanto falta, os botões de envio só aparecem com o valor escrito', async () => {
@@ -99,8 +117,17 @@ test('na tela, sem saber quanto falta, os botões de envio só aparecem com o va
   await espera();
   assert.deepEqual(pedidos.map((x) => [x.canal, x.dados.valor]), [['cobrarSaldo', '9'], ['cobrarSaldo', '900']]);
   assert.deepEqual([pronta.hidden, pronta.filhos[1].ler()], [false, 'faltam 900'], 'a resposta atrasada não troca o valor');
+  digita('9');
+  assert.equal(pronta.hidden, true, 'a mensagem anterior some na hora');
+  digita('900');
+  digita('9');
+  pedidos[4].ok({ mensagem: { texto: 'novo 9' } });
+  await espera();
+  pedidos[2].ok({ mensagem: { texto: 'velho 9' } });
+  await espera();
+  assert.equal(pronta.filhos[1].ler(), 'novo 9');
   digita('abc');
-  pedidos[2].erro(new Error('valor inválido'));
+  pedidos[5].erro(new Error('valor inválido'));
   await espera();
   assert.equal(pronta.hidden, true, 'valor inválido esconde o envio');
   await digita('');

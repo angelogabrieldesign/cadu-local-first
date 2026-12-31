@@ -256,11 +256,14 @@ function mensagemDoSaldo(numero, r) {
   if (r.mensagem) return [texto, botoesFollowup(r.mensagem, () => texto.value)];
   const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$' });
   const pronta = h('div', { hidden: true });
+  let vez = 0;
   valor.addEventListener('input', async () => {
     const pedido = valor.value;
+    const esta = ++vez;
+    pronta.hidden = true; // a mensagem do número anterior não fica à mão enquanto ele digita
     let x = null;
     try { x = pedido.trim() ? await chamar('cobrarSaldo', { numero, valor: pedido }) : null; } catch { x = null; }
-    if (pedido !== valor.value) return; // chegou depois de ele mudar o número
+    if (esta !== vez) return; // chegou depois de ele mudar o número
     pronta.hidden = !x;
     if (!x) return;
     texto.value = x.mensagem.texto;
@@ -1269,7 +1272,7 @@ async function abrirProposta(numero, { seAberta = false } = {}) {
       }));
 
     // Material aprovado: a cobrança do que falta, o passo entre aprovar e entregar.
-    const cobrar = r.comecou && !r.quitado && r.restante > 0 ? h('button', { class: 'botao secundario' }, icone('chat'), 'Material aprovado, cobrar o restante') : null;
+    const cobrar = r.podeCobrarResto ? h('button', { class: 'botao secundario' }, icone('chat'), 'Material aprovado, cobrar o restante') : null;
     if (cobrar) cobrar.addEventListener('click', () =>
       executar(cobrar, () => chamar('cobrarSaldo', { numero })).then((x) => {
         if (!x) return;

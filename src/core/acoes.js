@@ -362,7 +362,7 @@ function cobrarSaldo(base, numero, { marca, valor = null, hoje = tempo.hoje() })
   const p = propostas.buscar(base, numero);
   if (p.status !== 'aprovada') throw new Error(`a proposta ${p.numero} ainda não foi fechada`);
   const r = propostas.recebido(p);
-  if (r.quitado) throw new Error(`${p.numero} já está paga — não há saldo a cobrar`);
+  if (r.quitadoCerto) throw new Error(`${p.numero} já está paga — não há saldo a cobrar`);
   // Sem saber quanto falta, não há mensagem até ele dizer o valor: ela vai para o cliente.
   const dito = valor === null || String(valor).trim() === '' ? null : servicos.lerValor(valor);
   if (dito !== null && dito <= 0) throw new Error('diga quanto falta receber');
