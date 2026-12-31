@@ -366,7 +366,7 @@ function cobrarSaldo(base, numero, { marca, valor = null, hoje = tempo.hoje() })
   // Sem saber quanto falta, não há mensagem até ele dizer o valor: ela vai para o cliente.
   const dito = valor === null || String(valor).trim() === '' ? null : servicos.lerValor(valor);
   if (dito !== null && dito <= 0) throw new Error('diga quanto falta receber');
-  const saldo = dito !== null ? dito : r.sabeOResto ? r.restante : null;
+  const saldo = dito !== null ? dito : r.sabeOResto && r.restante > 0 ? r.restante : null;
   const mensagem = saldo === null ? null : followup.paraProposta(base, { ...p, saldo }, { marca, hoje, tipo: 'saldo' });
   return { p, recebido: r, saldo, mensagem };
 }

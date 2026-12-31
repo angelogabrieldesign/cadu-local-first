@@ -969,7 +969,7 @@ const AJUDA = `
   proposta numeros                                       funil: enviadas, aprovadas, conversão, valores
   proposta a-receber                                     o que está previsto entrar, por mês (gravado num arquivo à parte)
   proposta confirmar <número> [--fechou-por-fora]        confirma o aceite recebido
-  proposta saldo <número> [--valor 900]                    material aprovado: cobra o que falta
+  proposta saldo <número> [--valor 900]                  material aprovado: cobra o que falta
   pix --proposta <número> --v 80 [--ref "sinal de 50%"] [--abrir]   cobra no Pix pelo WhatsApp, em qualquer etapa
   pix --cliente <id> --v 150                             o Pix direto do cliente (venda sem proposta)
   proposta pagamento <número> [--parte sinal|avista|final] [--valor 375,00]

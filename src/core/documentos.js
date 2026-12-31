@@ -120,6 +120,7 @@ function relatorio(base, projetoId, { mes = tempo.mesAtual(), hoje = tempo.hoje(
  */
 function valorDoPagamento(proposta, conta, pago, dito = null) {
   const escrito = dito === null || String(dito).trim() === '' ? null : servicos.lerValor(dito);
+  if (escrito === 0) throw new Error('o valor recebido precisa ser maior que zero');
   if (pago.valor) {
     if (escrito !== null && escrito !== pago.valor) throw new Error(`este pagamento está registrado com ${real(pago.valor)}: o recibo sai com esse valor`);
     return pago.valor;
@@ -135,7 +136,7 @@ function valorDoPagamento(proposta, conta, pago, dito = null) {
   else if (outros.every((x) => x.valor) && (pago.parte !== 'sinal' || outros.some((x) => x.parte === 'final'))) valor = total - soma;
   valor = Math.round(valor * 100) / 100;
   if (valor > 0) return valor;
-  throw new Error('este pagamento foi registrado sem o valor, e o app não sabe de quanto foi. Escreva o valor recebido para gerar o recibo');
+  throw new Error('este pagamento foi registrado sem o valor, e o app não sabe de quanto foi. Gere pela aba Documentos, tipo Recibo, e escreva ali o valor recebido (na linha de comando, --valor 500)');
 }
 
 /** O recibo de um pagamento que já entrou. */
@@ -152,8 +153,10 @@ function recibo(base, projetoId, { indice = null, valor: dito = null, hoje = tem
   const valor = valorDoPagamento(proposta, conta, p, dito);
 
   // Com o total ou um pagamento incerto, o recibo prova só o que entrou e não diz quanto falta.
-  const pagouTudo = pagamentos.some((x) => x.parte === 'final' || x.parte === 'avista') || (conta.totalCerto && conta.quitado);
-  const situacao = !conta.total ? null : pagouTudo ? 'Quitado.' : conta.sabeOResto ? `Ainda em aberto: ${real(conta.restante)} de ${real(conta.total)}.` : null;
+  // "Restante" abaixo do que faltava pode ser desconto ou parcela: o app não sabe, e o recibo se cala.
+  const veioMenos = conta.sabeOResto && conta.abatido < conta.total;
+  const pagouTudo = conta.quitado && !veioMenos && (conta.totalCerto || pagamentos.some((x) => x.parte === 'final' || x.parte === 'avista'));
+  const situacao = !conta.total ? null : pagouTudo ? 'Quitado.' : conta.sabeOResto && !conta.quitado ? `Ainda em aberto: ${real(conta.restante)} de ${real(conta.total)}.` : null;
 
   return {
     titulo: 'Recibo',

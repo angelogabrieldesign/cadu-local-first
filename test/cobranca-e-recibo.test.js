@@ -35,7 +35,8 @@ test('cobrar o restante: com a conta certa, a mensagem sai pronta', () => {
 });
 
 test('cobrar o restante: sem saber quanto falta, só há mensagem depois que ele diz o valor', () => {
-  for (const dados of [{ opcoes: DUAS, pagamentos: [pago('sinal', 900)] }, { ...UMA, pagamentos: [pago('sinal', null)] }]) {
+  const soMensal = { opcoes: [opcao('Gestão', 900, 'mensal')], escolha: { opcao: 'Gestão', unico: 0, mensal: 900 } };
+  for (const dados of [{ opcoes: DUAS, pagamentos: [pago('sinal', 900)] }, { ...UMA, pagamentos: [pago('sinal', null)] }, soMensal]) {
     assert.equal(cobrar(dados).mensagem, null);
     assert.equal(cobrar(dados, '  ').mensagem, null);
     const dito = cobrar(dados, '900,50');
@@ -51,6 +52,9 @@ test('recibo: o valor registrado manda, e a situação só aparece quando é cer
   assert.deepEqual(recibo({ opcoes: DUAS, pagamentos: [pago('sinal', 900)] }), ['R$ 900,00', null], 'fechada por conversa: não diz quanto falta');
   assert.deepEqual(recibo({ opcoes: DUAS, pagamentos: [pago('sinal', 1000)] }), ['R$ 1.000,00', null], 'nem "quitado" pela opção mais barata');
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', 500)] }, { valor: '700' }), /registrado com R\$ 500,00/);
+  assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('final', 500)] }), ['R$ 500,00', 'Quitado.']);
+  assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('final', 300)] }), ['R$ 300,00', null], 'faltaram 200: pode ser desconto, e o recibo não afirma');
+  assert.deepEqual(recibo({ opcoes: DUAS, pagamentos: [pago('sinal', 900), pago('final', 900)] }), ['R$ 900,00', 'Quitado.'], 'ele marcou o restante como pago');
 });
 
 test('recibo de pagamento sem valor: só o que sai da conta, e o resto ele escreve', () => {
@@ -66,6 +70,7 @@ test('recibo de pagamento sem valor: só o que sai da conta, e o resto ele escre
     assert.equal(recibo({ opcoes: DUAS, pagamentos }, { valor: '750' })[0], 'R$ 750,00');
   }
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null), pago('final', null)] }), SEM_VALOR);
+  assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '0' }), /maior que zero/);
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('sinal', null)] }), SEM_VALOR, 'segundo sinal sem valor: não é metade de novo');
 });
 
