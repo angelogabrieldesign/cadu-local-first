@@ -153,7 +153,7 @@ function recibo(base, projetoId, { indice = null, valor: dito = null, hoje = tem
   const conta = propostas.recebido({ ...proposta, pagamentos: pagamentos.map((x) => (x === p ? { ...x, valor } : x)) });
 
   // "50%" só quando o sinal foi mesmo a metade: com o valor escrito por ele, pode não ser.
-  const metade = conta.totalCerto && Math.abs(valor * 2 - conta.total) < 0.02;
+  const metade = conta.totalCerto && Math.round(valor * 100) * 2 === Math.round(conta.total * 100);
   PARTES.sinal = metade ? 'sinal (50%)' : 'sinal';
 
   // Com o total ou um pagamento incerto, o recibo prova só o que entrou e não diz quanto falta.

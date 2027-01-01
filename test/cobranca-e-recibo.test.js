@@ -105,6 +105,7 @@ test('recibo do sinal: "50%" só quando ele foi mesmo a metade', () => {
   const quantia = (dados, opcoes = {}) => documentos.montar(base(dados), 'recibo', 'pj1', { hoje: '2026-08-18', ...opcoes }).blocos.find((b) => b.titulo === 'A quantia de').texto;
   assert.equal(quantia({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '500' }), 'R$ 500,00 — sinal (50%)');
   assert.equal(quantia({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '400' }), 'R$ 400,00 — sinal');
+  assert.equal(quantia({ ...UMA, pagamentos: [pago('sinal', 500.01)] }), 'R$ 500,01 — sinal');
   assert.equal(quantia({ opcoes: DUAS, pagamentos: [pago('sinal', 450)] }), 'R$ 450,00 — sinal', 'sem total certo, não afirma a metade');
 });
 
