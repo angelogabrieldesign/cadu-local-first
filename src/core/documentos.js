@@ -115,8 +115,8 @@ function relatorio(base, projetoId, { mes = tempo.mesAtual(), hoje = tempo.hoje(
 
 /**
  * De quanto foi um pagamento. O valor registrado manda. Quando ele marcou "recebi" sem escrever quanto,
- * só vale o que sai da conta: o sinal é a metade do fechado (regra dele), o restante é o que os outros
- * não cobriram. Sem conta certa, o recibo pede o valor: é um comprovante, e vai para o cliente.
+ * só vale o que sai da conta: o restante é o que os outros não cobriram. O sinal sem valor sempre pede o
+ * valor (decisão dele, 31/12/2026: antes valia a metade do fechado). É um comprovante, e vai para o cliente.
  */
 function valorDoPagamento(proposta, conta, pago, dito = null) {
   const escrito = dito === null || String(dito).trim() === '' ? null : servicos.lerValor(dito);
@@ -132,11 +132,10 @@ function valorDoPagamento(proposta, conta, pago, dito = null) {
   const total = conta.totalCerto ? conta.total : 0;
   let valor = 0;
   if (pago.parte === 'mensalidade') valor = mensal || 0;
-  else if (pago.parte === 'sinal' && !outros.length) valor = total / 2;
-  else if (outros.every((x) => x.valor) && (pago.parte !== 'sinal' || outros.some((x) => x.parte === 'final'))) valor = total - soma;
+  else if (pago.parte !== 'sinal' && outros.every((x) => x.valor)) valor = total - soma;
   valor = Math.round(valor * 100) / 100;
   if (valor > 0) return valor;
-  throw new Error('este pagamento foi registrado sem o valor, e o app não sabe de quanto foi. Gere pela aba Documentos, tipo Recibo, e escreva ali o valor recebido (na linha de comando, --valor 500)');
+  throw new Error('este pagamento foi registrado sem o valor, e o app não sabe de quanto foi. Escreva o valor recebido antes de gerar o recibo (na linha de comando, --valor 500)');
 }
 
 /** O recibo de um pagamento que já entrou. */
@@ -148,10 +147,14 @@ function recibo(base, projetoId, { indice = null, valor: dito = null, hoje = tem
   const p = pagamentos[i];
   if (!p) throw new Error(`essa proposta tem ${pagamentos.length} pagamentos — diga um número entre 1 e ${pagamentos.length}`);
 
-  const PARTES = { sinal: 'sinal (50%)', avista: 'pagamento à vista', final: 'saldo final', mensalidade: 'mensalidade' };
+  const PARTES = { avista: 'pagamento à vista', final: 'saldo final', mensalidade: 'mensalidade' };
   const valor = valorDoPagamento(proposta, propostas.recebido(proposta), p, dito);
   // A situação conta com o valor deste recibo, inclusive quando ele foi escrito agora.
   const conta = propostas.recebido({ ...proposta, pagamentos: pagamentos.map((x) => (x === p ? { ...x, valor } : x)) });
+
+  // "50%" só quando o sinal foi mesmo a metade: com o valor escrito por ele, pode não ser.
+  const metade = conta.totalCerto && Math.abs(valor * 2 - conta.total) < 0.02;
+  PARTES.sinal = metade ? 'sinal (50%)' : 'sinal';
 
   // Com o total ou um pagamento incerto, o recibo prova só o que entrou e não diz quanto falta.
   // "Restante" abaixo do que faltava pode ser desconto ou parcela: o app não sabe, e o recibo se cala.

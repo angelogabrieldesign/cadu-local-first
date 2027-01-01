@@ -64,7 +64,7 @@ test('o recibo sai do pagamento registrado, e não existe sem ele', () => {
   const { base, projeto, proposta } = cenario();
   const doc = documentos.montar(base, 'recibo', projeto.id, { hoje: '2026-09-19' });
   assert.match(JSON.stringify(doc), /R\$ 500,00/);
-  assert.match(JSON.stringify(doc), /sinal \(50%\)/);
+  assert.match(JSON.stringify(doc), /R\$ 500,00 — sinal"/, '500 de 800 não é 50%');
   assert.match(JSON.stringify(doc), /Ainda em aberto/, 'o recibo diz o que falta receber');
 
   proposta.pagamentos = [];

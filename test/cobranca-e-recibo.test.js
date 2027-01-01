@@ -82,9 +82,9 @@ test('recibo: o valor registrado manda, e a situação só aparece quando é cer
 });
 
 test('recibo de pagamento sem valor: só o que sai da conta, e o resto ele escreve', () => {
-  assert.equal(recibo({ ...UMA, pagamentos: [pago('sinal', null)] })[0], 'R$ 500,00', 'o sinal é a metade do fechado');
+  assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null)] }), SEM_VALOR, 'sinal sem valor: pede, não usa a metade (decisão dele, 31/12/2026)');
   assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('final', null)] }), ['R$ 500,00', 'Quitado.'], 'o restante é o que o sinal não cobriu');
-  assert.equal(recibo({ ...UMA, pagamentos: [pago('sinal', null), pago('final', 600)] }, { indice: 1 })[0], 'R$ 400,00');
+  assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', null), pago('final', 600)] }, { indice: 1 }), SEM_VALOR, 'nem pela diferença do restante');
   assert.equal(recibo({ ...UMA, pagamentos: [pago('avista', null)] })[0], 'R$ 1.000,00');
   const mista = { opcoes: UMA.opcoes, escolha: { opcao: 'Site', unico: 1000, mensal: 300 } };
   assert.equal(recibo({ ...mista, pagamentos: [pago('sinal', 500), pago('mensalidade', null)] })[0], 'R$ 300,00');
@@ -99,6 +99,13 @@ test('recibo de pagamento sem valor: só o que sai da conta, e o resto ele escre
   assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '400' }), ['R$ 400,00', 'Ainda em aberto: R$ 600,00 de R$ 1.000,00.']);
   assert.throws(() => recibo({ ...UMA, pagamentos: [pago('sinal', 500), pago('sinal', null)] }), SEM_VALOR, 'segundo sinal sem valor: não é metade de novo');
   assert.deepEqual(recibo({ ...UMA, pagamentos: [pago('sinal', 1000), pago('sinal', null)] }, { indice: 1 }), ['R$ 1.000,00', null]);
+});
+
+test('recibo do sinal: "50%" só quando ele foi mesmo a metade', () => {
+  const quantia = (dados, opcoes = {}) => documentos.montar(base(dados), 'recibo', 'pj1', { hoje: '2026-08-18', ...opcoes }).blocos.find((b) => b.titulo === 'A quantia de').texto;
+  assert.equal(quantia({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '500' }), 'R$ 500,00 — sinal (50%)');
+  assert.equal(quantia({ ...UMA, pagamentos: [pago('sinal', null)] }, { valor: '400' }), 'R$ 400,00 — sinal');
+  assert.equal(quantia({ opcoes: DUAS, pagamentos: [pago('sinal', 450)] }), 'R$ 450,00 — sinal', 'sem total certo, não afirma a metade');
 });
 
 test('na tela, sem saber quanto falta, os botões de envio só aparecem com o valor escrito', async () => {
