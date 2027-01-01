@@ -91,7 +91,7 @@ if (estavaAberto) {
   for (const app of [destinoFinal, destinoAntigo]) {
     if (!fs.existsSync(app) || idDoApp(app) !== ID) continue;
     try {
-      execFileSync('osascript', ['-e', `tell application "${app}" to quit`], { stdio: 'ignore' });
+      execFileSync('osascript', ['-e', 'on run argv', '-e', 'tell application (item 1 of argv) to quit', '-e', 'end run', app], { stdio: 'ignore' });
     } catch {
       // Já fechou sozinho, ou nunca respondeu ao AppleScript: a cópia continua do mesmo jeito.
     }
@@ -213,8 +213,13 @@ try {
 // ── instalar ───────────────────────────────────────────────────────────────────────────
 
 fs.mkdirSync(path.dirname(destinoFinal), { recursive: true });
+// Copia ao lado e só então troca: se a cópia parar no meio (disco cheio), o aplicativo que já estava
+// instalado continua inteiro, e rodar de novo funciona.
+const chegando = path.join(path.dirname(destinoFinal), `.${BINARIO}-instalando.app`);
+fs.rmSync(chegando, { recursive: true, force: true });
+copiar(alvo, chegando);
 fs.rmSync(destinoFinal, { recursive: true, force: true });
-copiar(alvo, destinoFinal);
+fs.renameSync(chegando, destinoFinal);
 fs.rmSync(oficina, { recursive: true, force: true });
 
 // O mesmo aplicativo com o nome antigo só sai depois que o novo está no lugar, e só se for este.

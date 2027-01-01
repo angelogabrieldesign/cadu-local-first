@@ -26,9 +26,17 @@ test('instalar no Mac: outro Cadu.app nunca é apagado, e o nome antigo só sai 
   const onde = (t) => { const i = s.indexOf(t); assert.ok(i > 0, t); return i; };
   const recusa = onde('if (fs.existsSync(destinoFinal) && idDoApp(destinoFinal) !== ID) {');
   const fecha = onde('const estavaAberto =');
-  const copia = onde('copiar(alvo, destinoFinal);');
+  const copia = onde('copiar(alvo, chegando);');
+  const troca = onde('fs.renameSync(chegando, destinoFinal);');
+  assert.ok(copia < s.indexOf('fs.rmSync(destinoFinal') && s.indexOf('fs.rmSync(destinoFinal') < troca, 'o instalado só sai com o novo inteiro ao lado');
   const tira = onde('if (fs.existsSync(destinoAntigo) && idDoApp(destinoFinal) === ID && idDoApp(destinoAntigo) === ID) {');
-  assert.ok(recusa < fecha && fecha < copia && copia < tira);
+  assert.ok(recusa < fecha && fecha < copia && copia < troca && troca < tira);
   assert.equal(s.split('fs.rmSync(destinoAntigo').length - 1, 1);
   assert.ok(s.indexOf('fs.rmSync(destinoAntigo') > tira);
+});
+
+test('instalar no Mac: o caminho do aplicativo é passado como argumento ao AppleScript', () => {
+  const s = ler('scripts/empacotar.js');
+  assert.match(s, /'tell application \(item 1 of argv\) to quit'/);
+  assert.match(s, /'end run', app\]/);
 });
