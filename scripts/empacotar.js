@@ -23,8 +23,11 @@ const { execFileSync } = require('node:child_process');
 const RAIZ = path.join(__dirname, '..');
 const pacote = require(path.join(RAIZ, 'package.json'));
 
-// app de design: o nome com acento aparece no Launchpad; o binário fica sem acento nem espaço.
-const NOME = 'App de Design';
+// O nome aparece no Launchpad. O binário e o ID são internos e não mudam com ele: é por eles que o
+// macOS e este empacotador reconhecem o mesmo aplicativo.
+const NOME = 'Cadu';
+// até 31/12/2026 o aplicativo instalado tinha este nome: sai no fim, para não ficar duplicado
+const NOME_ANTIGO = 'App de Design';
 const BINARIO = 'design-local-first';
 const ID = 'app.design-local-first';
 
@@ -57,6 +60,7 @@ const oficina = fs.mkdtempSync(path.join(os.tmpdir(), 'design-pacote-'));
 const alvo = path.join(oficina, `${NOME}.app`);
 
 const destinoFinal = path.join(os.homedir(), 'Applications', `${NOME}.app`);
+const destinoAntigo = path.join(os.homedir(), 'Applications', `${NOME_ANTIGO}.app`);
 
 // outro aplicativo com o mesmo nome nunca é apagado: confere a identidade antes de fechar ou copiar
 const idDoApp = (app) => { try { return execFileSync('defaults', ['read', path.join(app, 'Contents', 'Info'), 'CFBundleIdentifier'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
@@ -83,10 +87,14 @@ const estavaAberto = (() => {
   }
 })();
 if (estavaAberto) {
-  try {
-    execFileSync('osascript', ['-e', `tell application "${NOME}" to quit`], { stdio: 'ignore' });
-  } catch {
-    // Já fechou sozinho, ou nunca respondeu ao AppleScript: a cópia continua do mesmo jeito.
+  // Pelo caminho: o que está aberto pode ser o de nome antigo, e uma cópia guardada tem o mesmo ID.
+  for (const app of [destinoFinal, destinoAntigo]) {
+    if (!fs.existsSync(app) || idDoApp(app) !== ID) continue;
+    try {
+      execFileSync('osascript', ['-e', `tell application "${app}" to quit`], { stdio: 'ignore' });
+    } catch {
+      // Já fechou sozinho, ou nunca respondeu ao AppleScript: a cópia continua do mesmo jeito.
+    }
   }
 }
 
@@ -209,6 +217,12 @@ fs.rmSync(destinoFinal, { recursive: true, force: true });
 copiar(alvo, destinoFinal);
 fs.rmSync(oficina, { recursive: true, force: true });
 
+// O mesmo aplicativo com o nome antigo só sai depois que o novo está no lugar, e só se for este.
+if (fs.existsSync(destinoAntigo) && idDoApp(destinoFinal) === ID && idDoApp(destinoAntigo) === ID) {
+  fs.rmSync(destinoAntigo, { recursive: true, force: true });
+  console.log(`  ✓ saiu o "${NOME_ANTIGO}", o nome antigo (os dados são os mesmos)`);
+}
+
 const tamanho = execFileSync('du', ['-sh', destinoFinal], { encoding: 'utf8' }).split('\t')[0];
 console.log(`\n  ✓ ${destinoFinal.replace(os.homedir(), '~')} · ${tamanho}`);
 
@@ -220,4 +234,4 @@ if (estavaAberto) {
     console.log('    ⚠ não consegui reabrir: abra pelo Launchpad');
   }
 }
-console.log('    abra pelo Launchpad ou pelo Spotlight — procure "App de Design"\n');
+console.log('    abra pelo Launchpad ou pelo Spotlight — procure "Cadu"\n');

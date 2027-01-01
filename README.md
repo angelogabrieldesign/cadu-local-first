@@ -101,7 +101,8 @@ npm run empacotar            # macOS
 npm run empacotar:windows    # gera o zip do Windows, num Mac
 ```
 
-No Mac, o aplicativo instalado se chama **App de Design**, o nome antigo do Cadu: procure por ele no Launchpad.
+No Mac, procure por **Cadu** no Launchpad. Se você já tinha o **App de Design** (o nome antigo), ele é trocado
+pelo Cadu, com os mesmos dados.
 
 O pacote leva a sua `marca.local.json` e, no Mac, as imagens de `site/`, inclusive artes de clientes. Não
 distribua o seu.
